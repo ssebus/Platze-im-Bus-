@@ -1,0 +1,4008 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oznaczanie miejsc i zatłoczenia — Autobusy i Pociągi / Sitzplatz &amp; Auslastung</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
+    /* Zewnętrzna rama pojazdu */
+    .vehicle-outer-shell {
+      background: linear-gradient(180deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+      box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    /* Podłoga kabiny pojazdu */
+    .cabin-floor {
+      background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+      box-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Korytarz centralny */
+    .aisle-lane {
+      background: repeating-linear-gradient(
+        180deg,
+        rgba(148, 163, 184, 0.14) 0px,
+        rgba(148, 163, 184, 0.14) 16px,
+        rgba(203, 213, 225, 0.25) 16px,
+        rgba(203, 213, 225, 0.25) 32px
+      );
+      border-left: 1px dashed #cbd5e1;
+      border-right: 1px dashed #cbd5e1;
+    }
+
+    /* Drzwi wejściowe / wyjściowe */
+    .door-bay {
+      background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
+      border: 1.5px solid #0284c7;
+      color: #0c4a6e;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    /* Strefa wózka / stojąca przy drzwiach */
+    .pram-wheelchair-bay {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f8fafc,
+        #f8fafc 8px,
+        #e2e8f0 8px,
+        #e2e8f0 16px
+      );
+      border: 1.5px dashed #64748b;
+    }
+
+    /* Przegub harmonijkowy w autobusie przegubowym 18m */
+    .accordion-bellows {
+      background: repeating-linear-gradient(
+        90deg,
+        #1e293b 0px,
+        #1e293b 7px,
+        #475569 7px,
+        #475569 13px
+      );
+      border-top: 2px dashed #94a3b8;
+      border-bottom: 2px dashed #94a3b8;
+    }
+
+    /* Stolik w pociągu */
+    .train-table-surface {
+      background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%);
+      border: 1.5px solid #64748b;
+    }
+
+    /* Kompaktowy, zaokrąglony fotel z łatwym kliknięciem */
+    .seat-tile {
+      position: relative;
+      border-radius: 0.65rem;
+      width: 2.25rem;
+      height: 2.25rem;
+      transition: transform 0.1s ease, box-shadow 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    @media (min-width: 640px) {
+      .seat-tile {
+        width: 2.55rem;
+        height: 2.55rem;
+      }
+    }
+    .seat-tile:hover {
+      transform: translateY(-1px);
+    }
+    .seat-tile:active {
+      transform: scale(0.95);
+    }
+
+    .seat-free {
+      background-color: #dcfce7;
+      border-color: #16a34a;
+      color: #14532d;
+      box-shadow: inset 0 -2px 0 rgba(22, 163, 74, 0.25);
+    }
+    .seat-occupied {
+      background-color: #fee2e2;
+      border-color: #dc2626;
+      color: #7f1d1d;
+      box-shadow: inset 0 -2px 0 rgba(220, 38, 38, 0.25);
+    }
+    .seat-unknown {
+      background-color: #e2e8f0;
+      border-color: #64748b;
+      color: #1e293b;
+      box-shadow: inset 0 -2px 0 rgba(100, 116, 139, 0.25);
+    }
+    .seat-mine {
+      background: linear-gradient(135deg, #dbeafe 0%, #fef08a 100%);
+      border-color: #1d4ed8;
+      color: #1e3a8a;
+      box-shadow: 0 0 0 2px #f59e0b, 0 3px 8px rgba(29, 78, 216, 0.28);
+      z-index: 4;
+    }
+    .seat-disabled-priority {
+      box-shadow: 0 0 0 2px #0284c7;
+    }
+    .seat-manual::before {
+      content: '';
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 4px;
+      height: 4px;
+      border-radius: 9999px;
+      background-color: currentColor;
+      opacity: 0.65;
+    }
+
+    /* Strefa stojąca na środku (ja tu jestem / ich stehe hier) */
+    .standing-zone {
+      position: relative;
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .standing-zone:hover {
+      border-color: #0284c7;
+      background-color: rgba(224, 242, 254, 0.65);
+    }
+    .standing-zone:active {
+      transform: scale(0.97);
+    }
+    .standing-zone-active {
+      background: linear-gradient(135deg, #ecfeff 0%, #fef9c3 100%) !important;
+      border: 2px solid #0284c7 !important;
+      box-shadow: 0 0 0 2px #f59e0b, 0 4px 10px rgba(2, 132, 199, 0.25) !important;
+      z-index: 5;
+    }
+    .standing-dot-pulse {
+      animation: standingPulse 1.8s infinite ease-in-out;
+    }
+    @keyframes standingPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.55);
+      }
+      50% {
+        box-shadow: 0 0 0 5px rgba(234, 88, 12, 0);
+      }
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      height: 7px;
+      width: 7px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    @media print {
+      body > *:not(#pdf-preview-modal) {
+        display: none !important;
+      }
+      #pdf-preview-modal {
+        position: static !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+      }
+      #pdf-modal-toolbar {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
+
+  <!-- Powiadomienia toast (bez alert()) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Górny pasek aplikacji -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-xl shrink-0">
+          🚌
+        </div>
+        <div class="min-w-0">
+          <h1 id="app-title" class="text-base sm:text-xl font-bold tracking-tight text-white truncate">
+            Oznaczanie miejsc i zatłoczenia
+          </h1>
+          <p id="app-subtitle" class="text-xs text-slate-400 truncate">
+            Przegubowiec 18m • Zwykły autobus 12m • Pociąg (1. i 2. klasa) • Kolorowe PDF
+          </p>
+        </div>
+      </div>
+
+      <!-- Nawigacja + Przełącznik języka PL / DE -->
+      <div class="flex flex-wrap items-center gap-2">
+        <nav class="flex flex-wrap items-center gap-1 bg-slate-800 p-1 rounded-xl border border-slate-700">
+          <button
+            id="nav-planner"
+            type="button"
+            onclick="switchView('planner')"
+            class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-500 text-white shadow cursor-pointer"
+          >
+            <span id="nav-planner-label">💺 Schemat i kursy</span>
+          </button>
+          <button
+            id="nav-where"
+            type="button"
+            onclick="switchView('where')"
+            class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white hover:bg-slate-700/70 flex items-center gap-1.5 cursor-pointer"
+          >
+            <span id="nav-where-label">📍 Gdzie siedzę</span>
+            <span id="where-seat-pill" class="px-1.5 py-0.5 text-[11px] rounded-full bg-slate-700 text-sky-300 font-bold">0</span>
+          </button>
+          <button
+            id="nav-history"
+            type="button"
+            onclick="switchView('history')"
+            class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white hover:bg-slate-700/70 flex items-center gap-1.5 cursor-pointer"
+          >
+            <span id="nav-history-label">📚 Historia</span>
+            <span id="history-count-badge" class="px-1.5 py-0.5 text-[11px] rounded-full bg-slate-700 text-sky-300 font-bold">0</span>
+          </button>
+        </nav>
+
+        <!-- Przełącznik języka Polski / Deutsch -->
+        <div class="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700" role="group" aria-label="Language toggle">
+          <button
+            id="lang-btn-pl"
+            type="button"
+            onclick="setLanguage('pl')"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+          >
+            🇵🇱 PL
+          </button>
+          <button
+            id="lang-btn-de"
+            type="button"
+            onclick="setLanguage('de')"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+          >
+            🇩🇪 DE
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- GŁÓWNY WIDOK: SCHEMAT I KURSY -->
+  <main id="view-planner" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
+
+    <!-- Panel 1: Kursy na dany dzień + 2 kolorowe PDF-y -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 border-b border-slate-100 pb-3.5">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label id="label-plan-date" for="plan-date" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Dzień kursów
+            </label>
+            <input
+              id="plan-date"
+              type="date"
+              onchange="handleDateChange(this.value)"
+              class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+          <div>
+            <span id="label-runs-hint-title" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Kursy w tym dniu
+            </span>
+            <p id="label-runs-hint" class="text-xs text-slate-600">
+              Dodaj kilka kursów na dzień i przełączaj się między nimi — wszystko zapisuje się w przeglądarce.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btn-add-run"
+            type="button"
+            onclick="addNewRun()"
+            class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+          >
+            + Dodaj kurs
+          </button>
+          <button
+            id="btn-save-history"
+            type="button"
+            onclick="saveCurrentRunToHistory()"
+            class="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+          >
+            💾 Zapisz do historii
+          </button>
+          <button
+            id="btn-pdf-summary"
+            type="button"
+            onclick="handlePdfButtonClick('summary')"
+            class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+          >
+            🎨 PDF Podsumowanie
+          </button>
+          <button
+            id="btn-pdf-scheme"
+            type="button"
+            onclick="handlePdfButtonClick('scheme')"
+            class="px-3.5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+          >
+            🗺️ PDF Pełny schemat
+          </button>
+          <button
+            id="btn-delete-run"
+            type="button"
+            onclick="deleteCurrentRun()"
+            class="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
+          >
+            🗑️ Usuń kurs
+          </button>
+        </div>
+      </div>
+
+      <!-- Zakładki kursów na wybrany dzień -->
+      <div id="runs-tabs" class="flex items-center gap-2 overflow-x-auto pb-1 custom-scroll"></div>
+
+      <!-- Pola opisu kursu -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        <div>
+          <label id="label-run-line" for="run-line" class="block text-xs font-semibold text-slate-600 mb-1">
+            Numer linii / pociągu
+          </label>
+          <input
+            id="run-line"
+            type="text"
+            oninput="updateActiveRunField('line', this.value)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+        <div>
+          <label id="label-run-time" for="run-time" class="block text-xs font-semibold text-slate-600 mb-1">
+            Godzina / etykieta kursu
+          </label>
+          <input
+            id="run-time"
+            type="text"
+            oninput="updateActiveRunField('time', this.value)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+        <div>
+          <label id="label-run-direction" for="run-direction" class="block text-xs font-semibold text-slate-600 mb-1">
+            Kierunek / trasa
+          </label>
+          <input
+            id="run-direction"
+            type="text"
+            oninput="updateActiveRunField('direction', this.value)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+        <div>
+          <label id="label-run-note" for="run-note" class="block text-xs font-semibold text-slate-600 mb-1">
+            Notatka do kursu
+          </label>
+          <input
+            id="run-note"
+            type="text"
+            oninput="updateActiveRunField('note', this.value)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 2: Kafelki poziomu zatłoczenia -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="label-crowding-title" class="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Poziom zatłoczenia pojazdu / kursu
+          </h2>
+          <p id="label-crowding-desc" class="text-xs text-slate-600 mt-0.5">
+            Wybierz kafelek oceniający tłok — zapisuje się w kursie, historii oraz obu plikach PDF.
+          </p>
+        </div>
+        <span id="crowding-active-pill" class="px-3 py-1 rounded-full text-xs font-extrabold"></span>
+      </div>
+      <div id="crowding-tiles" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+    </section>
+
+    <!-- Panel 3: Wybór pojazdu + wagony pociągu -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex-1">
+          <h2 id="label-choose-vehicle" class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+            Wybierz typ pojazdu
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              id="type-articulated"
+              type="button"
+              onclick="setVehicleType('articulated')"
+              class="px-4 py-3 rounded-xl border-2 text-left transition flex items-center gap-3 cursor-pointer"
+            >
+              <span class="text-2xl">🚌</span>
+              <div>
+                <div id="title-type-articulated" class="font-bold text-sm">Przegubowiec</div>
+                <div id="desc-type-articulated" class="text-xs opacity-75">18m • kierowca • 3 drzwi • przegub</div>
+              </div>
+            </button>
+
+            <button
+              id="type-standard"
+              type="button"
+              onclick="setVehicleType('standard')"
+              class="px-4 py-3 rounded-xl border-2 text-left transition flex items-center gap-3 cursor-pointer"
+            >
+              <span class="text-2xl">🚐</span>
+              <div>
+                <div id="title-type-standard" class="font-bold text-sm">Zwykły autobus</div>
+                <div id="desc-type-standard" class="text-xs opacity-75">12m • kierowca • 2 drzwi • 2+2</div>
+              </div>
+            </button>
+
+            <button
+              id="type-train"
+              type="button"
+              onclick="setVehicleType('train')"
+              class="px-4 py-3 rounded-xl border-2 text-left transition flex items-center gap-3 cursor-pointer"
+            >
+              <span class="text-2xl">🚆</span>
+              <div>
+                <div id="title-type-train" class="font-bold text-sm">Pociąg</div>
+                <div id="desc-type-train" class="text-xs opacity-75">Kabina • drzwi • wagony 1. i 2. kl. • stoliki</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sterowanie wagonami pociągu -->
+        <div id="train-controls" class="hidden lg:max-w-sm w-full bg-sky-50 border border-sky-200 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="wagon-count-label" class="text-xs font-bold uppercase tracking-wider text-sky-950">
+              Skład: 0 wagonów
+            </span>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="btn-add-wagon-2"
+                type="button"
+                onclick="addWagon('2')"
+                class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                + Dodaj wagon
+              </button>
+              <button
+                id="btn-add-wagon-1"
+                type="button"
+                onclick="addWagon('1')"
+                class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                + 1. kl.
+              </button>
+            </div>
+          </div>
+          <p id="train-controls-hint" class="text-xs text-sky-900">
+            Każdy wagon ma przełącznik 1. / 2. klasy oraz przycisk usunięcia.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 4: Liczniki, tryb klikania i akcje masowe -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+          <div id="stat-label-free" class="text-xs font-semibold text-emerald-700">Wolne</div>
+          <div id="stat-free" class="text-2xl font-extrabold text-emerald-900 mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl bg-rose-50 border border-rose-200 p-3">
+          <div id="stat-label-occupied" class="text-xs font-semibold text-rose-700">Zajęte</div>
+          <div id="stat-occupied" class="text-2xl font-extrabold text-rose-900 mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl bg-slate-100 border border-slate-300 p-3">
+          <div id="stat-label-unknown" class="text-xs font-semibold text-slate-600">Nie wiem</div>
+          <div id="stat-unknown" class="text-2xl font-extrabold text-slate-800 mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl bg-amber-50 border border-amber-300 p-3">
+          <div id="stat-label-mine" class="text-xs font-semibold text-amber-900">Moje miejsca</div>
+          <div id="stat-mine" class="text-sm sm:text-base font-extrabold text-amber-950 mt-1 truncate">—</div>
+        </div>
+        <div class="col-span-2 sm:col-span-1 rounded-xl bg-blue-50 border border-blue-200 p-3">
+          <div id="stat-label-total" class="text-xs font-semibold text-blue-700">Razem miejsc</div>
+          <div id="stat-total" class="text-2xl font-extrabold text-blue-950 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- Pędzle i szybkie akcje masowe -->
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-2 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="label-brush-mode" class="text-xs font-bold text-slate-600 uppercase tracking-wider mr-1">
+            Co zaznaczyć:
+          </span>
+          <button
+            id="brush-mine"
+            type="button"
+            onclick="setBrushMode('mine')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+          >
+            ⭐ Moje miejsca (wiele)
+          </button>
+          <button
+            id="brush-standing"
+            type="button"
+            onclick="setBrushMode('standing')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+          >
+            🧍 Stoję (ja tu jestem)
+          </button>
+          <button
+            id="brush-free"
+            type="button"
+            onclick="setBrushMode('free')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+          >
+            🟢 Wolne
+          </button>
+          <button
+            id="brush-occupied"
+            type="button"
+            onclick="setBrushMode('occupied')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+          >
+            🔴 Zajęte
+          </button>
+          <button
+            id="brush-unknown"
+            type="button"
+            onclick="setBrushMode('unknown')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+          >
+            ⚪ Nie wiem
+          </button>
+          <button
+            id="brush-cycle"
+            type="button"
+            onclick="setBrushMode('cycle')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+          >
+            🔄 Zmieniaj kliknięciem
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btn-fill-rest-occupied"
+            type="button"
+            onclick="fillRestOccupiedExceptMine()"
+            class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
+          >
+            🔴 Zajmij resztę (oprócz moich)
+          </button>
+          <button
+            id="btn-all-unknown"
+            type="button"
+            onclick="setAllUnknown()"
+            class="px-3.5 py-2 rounded-xl bg-slate-600 hover:bg-slate-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
+          >
+            ⚪ Wszystko: Nie wiem
+          </button>
+          <button
+            id="btn-all-free"
+            type="button"
+            onclick="resetAllSeats()"
+            class="px-3.5 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            🟢 Wszystko: Wolne
+          </button>
+          <button
+            id="btn-clear-standing"
+            type="button"
+            onclick="clearAllStandingSpots()"
+            class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            🧍 Wyczyść pozycję stojącą
+          </button>
+        </div>
+      </div>
+
+      <!-- Legenda -->
+      <div id="legend-bar" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80"></div>
+    </section>
+
+    <!-- Panel 5: Kompaktowy schemat wnętrza pojazdu -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <div>
+          <h2 id="vehicle-schematic-title" class="text-lg font-bold text-slate-900">
+            Schemat pojazdu
+          </h2>
+          <p id="vehicle-schematic-subtitle" class="text-xs text-slate-500">
+            Kliknij fotel, aby zmienić status lub zaznaczyć wiele swoich miejsc, albo kliknij środek (korytarz), aby oznaczyć „ja tu jestem”.
+          </p>
+        </div>
+        <div id="vehicle-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700"></div>
+      </div>
+
+      <div id="vehicle-canvas" class="w-full overflow-x-auto custom-scroll pb-1"></div>
+    </section>
+  </main>
+
+  <!-- WIDOK 2: GDZIE SIEDZĘ / WO SITZE ICH -->
+  <section id="view-where" class="hidden flex-1 max-w-4xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+    <div id="where-content" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-7 space-y-6"></div>
+  </section>
+
+  <!-- WIDOK 3: HISTORIA ZAPISANYCH KURSÓW -->
+  <section id="view-history" class="hidden flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+        <div>
+          <h2 id="history-heading" class="text-xl font-bold text-slate-900">Historia zapisanych kursów</h2>
+          <p id="history-subheading" class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Zapisane migawki kursów są przechowywane lokalnie w przeglądarce.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="btn-history-save-current"
+            type="button"
+            onclick="saveCurrentRunToHistory()"
+            class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition cursor-pointer"
+          >
+            + Zapisz bieżący kurs
+          </button>
+          <button
+            id="btn-history-clear"
+            type="button"
+            onclick="clearAllHistory()"
+            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold transition cursor-pointer"
+          >
+            Wyczyść historię
+          </button>
+        </div>
+      </div>
+
+      <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+  </section>
+
+  <!-- Modal potwierdzenia w aplikacji (bez confirm()) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+      <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Potwierdź akcję</h3>
+      <p id="confirm-message" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          id="confirm-cancel-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition cursor-pointer"
+        >
+          Anuluj
+        </button>
+        <button
+          id="confirm-ok-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition cursor-pointer"
+        >
+          Potwierdź
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal podglądu, pobierania i drukowania kolorowego PDF (zawsze otwiera się jako natychmiastowy podgląd + pobieranie) -->
+  <div id="pdf-preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div id="pdf-modal-toolbar" class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="pdf-modal-title" class="text-sm sm:text-base font-extrabold truncate">Podgląd PDF</div>
+          <div id="pdf-modal-filename" class="text-[11px] text-sky-300 truncate"></div>
+        </div>
+        <button
+          type="button"
+          onclick="closePdfPreviewModal()"
+          class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div id="pdf-modal-body" class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-4 bg-slate-50 flex-1"></div>
+
+      <div id="pdf-modal-footer" class="bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <span id="pdf-modal-hint" class="text-[11px] text-slate-500"></span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="pdf-modal-download-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            ⬇ Pobierz .PDF
+          </button>
+          <button
+            id="pdf-modal-open-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            🔗 Otwórz PDF
+          </button>
+          <button
+            id="pdf-modal-print-btn"
+            type="button"
+            onclick="window.print()"
+            class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            🖨 Drukuj / Zapisz PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      DAYS: 'seat_tracker_days_v5',
+      HISTORY: 'seat_tracker_history_v5',
+      SELECTED_DATE: 'seat_tracker_selected_date_v5',
+      LANG: 'seat_tracker_lang_v5',
+    };
+
+    const CROWDING_LEVELS = [
+      {
+        id: 'empty',
+        icon: '🟢',
+        plTitle: 'Pusty',
+        plSub: 'Nikogo prawie nie ma',
+        deTitle: 'Fast leer',
+        deSub: 'Kaum jemand an Bord',
+        cardSelected: 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-400',
+        cardIdle: 'border-slate-200 bg-white hover:border-emerald-300 text-slate-700',
+        pillClass: 'bg-emerald-100 text-emerald-900 border border-emerald-300',
+        rgb: [22, 163, 74],
+        bgRgb: [220, 252, 231],
+      },
+      {
+        id: 'light',
+        icon: '🌿',
+        plTitle: 'Niezatłoczony',
+        plSub: 'Są wolne miejsca',
+        deTitle: 'Nicht überfüllt',
+        deSub: 'Plätze frei',
+        cardSelected: 'border-teal-600 bg-teal-50 text-teal-950 ring-2 ring-teal-400',
+        cardIdle: 'border-slate-200 bg-white hover:border-teal-300 text-slate-700',
+        pillClass: 'bg-teal-100 text-teal-900 border border-teal-300',
+        rgb: [13, 148, 136],
+        bgRgb: [204, 251, 241],
+      },
+      {
+        id: 'slightly_crowded',
+        icon: '🟡',
+        plTitle: 'Trochę zatłoczony',
+        plSub: 'Brak miejsc siedzących, ale bez tłoku',
+        deTitle: 'Etwas voll',
+        deSub: 'Keine Sitzplätze mehr, aber kein Gedränge',
+        cardSelected: 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-400',
+        cardIdle: 'border-slate-200 bg-white hover:border-amber-300 text-slate-700',
+        pillClass: 'bg-amber-100 text-amber-950 border border-amber-300',
+        rgb: [217, 119, 6],
+        bgRgb: [254, 243, 199],
+      },
+      {
+        id: 'crowded',
+        icon: '🟠',
+        plTitle: 'Zatłoczony',
+        plSub: 'Dużo ludzi',
+        deTitle: 'Voll',
+        deSub: 'Viele Leute',
+        cardSelected: 'border-orange-600 bg-orange-50 text-orange-950 ring-2 ring-orange-400',
+        cardIdle: 'border-slate-200 bg-white hover:border-orange-300 text-slate-700',
+        pillClass: 'bg-orange-100 text-orange-950 border border-orange-300',
+        rgb: [234, 88, 12],
+        bgRgb: [255, 237, 213],
+      },
+      {
+        id: 'extremely_crowded',
+        icon: '🔴',
+        plTitle: 'Ekstremalnie zatłoczony',
+        plSub: 'Kierowca już nie zabiera',
+        deTitle: 'Extrem voll',
+        deSub: 'Fahrer nimmt niemanden mehr mit',
+        cardSelected: 'border-rose-600 bg-rose-50 text-rose-950 ring-2 ring-rose-400',
+        cardIdle: 'border-slate-200 bg-white hover:border-rose-300 text-slate-700',
+        pillClass: 'bg-rose-100 text-rose-950 border border-rose-300',
+        rgb: [220, 38, 38],
+        bgRgb: [254, 226, 226],
+      },
+    ];
+
+    const I18N = {
+      pl: {
+        docTitle: 'Oznaczanie miejsc i zatłoczenia — Autobusy i Pociągi',
+        appTitle: 'Oznaczanie miejsc i zatłoczenia',
+        appSubtitle: 'Przegubowiec 18m • Zwykły autobus 12m • Pociąg (1. i 2. klasa) • Kolorowe PDF',
+        navPlanner: '💺 Schemat i kursy',
+        navWhere: '📍 Gdzie siedzę',
+        navHistory: '📚 Historia',
+        planDateLabel: 'Dzień kursów',
+        runsHintTitle: 'Kursy w tym dniu',
+        runsHint: 'Dodaj kilka kursów na dzień i przełączaj się między nimi — wszystko zapisuje się w przeglądarce.',
+        addRun: '+ Dodaj kurs',
+        saveHistory: '💾 Zapisz do historii',
+        pdfSummary: '🎨 PDF Podsumowanie',
+        pdfScheme: '🗺️ PDF Pełny schemat',
+        deleteRun: '🗑️ Usuń kurs',
+        runLineLabel: 'Numer linii / pociągu',
+        runLinePlaceholder: 'np. 104 / RE5 / IC 820',
+        runTimeLabel: 'Godzina / etykieta kursu',
+        runTimePlaceholder: 'np. 07:45',
+        runDirectionLabel: 'Kierunek / trasa',
+        runDirectionPlaceholder: 'np. Dworzec Główny → Lotnisko',
+        runNoteLabel: 'Notatka do kursu',
+        runNotePlaceholder: 'np. tłok na odcinku A, ostatni wagon pusty',
+        crowdingTitle: 'Poziom zatłoczenia pojazdu / kursu',
+        crowdingDesc: 'Wybierz kafelek oceniający tłok — zapisuje się w kursie, historii oraz obu plikach PDF.',
+        chooseVehicle: 'Wybierz typ pojazdu',
+        typeArticulated: 'Przegubowiec',
+        descArticulated: '18m • kierowca • 3 drzwi • przegub',
+        typeStandard: 'Zwykły autobus',
+        descStandard: '12m • kierowca • 2 drzwi • 2+2',
+        typeTrain: 'Pociąg',
+        descTrain: 'Kabina • drzwi • wagony 1. i 2. kl. • stoliki',
+        addWagon: '+ Dodaj wagon',
+        addWagon1: '+ 1. kl.',
+        trainControlsHint: 'Każdy wagon ma przełącznik 1. / 2. klasy oraz przycisk usunięcia.',
+        wagonsCountPrefix: 'Skład: ',
+        wagonsCountSuffix: ' wagonów',
+        statFree: 'Wolne',
+        statOccupied: 'Zajęte',
+        statUnknown: 'Nie wiem',
+        statMine: 'Moje miejsca',
+        statTotal: 'Razem miejsc',
+        brushModeLabel: 'Co zaznaczyć:',
+        brushMine: '⭐ Moje miejsca (wiele)',
+        brushStanding: '🧍 Stoję (ja tu jestem)',
+        brushFree: '🟢 Wolne',
+        brushOccupied: '🔴 Zajęte',
+        brushUnknown: '⚪ Nie wiem',
+        brushCycle: '🔄 Zmieniaj kliknięciem',
+        fillRestOccupied: '🔴 Zajmij resztę (oprócz moich)',
+        allUnknown: '⚪ Wszystko: Nie wiem',
+        allFree: '🟢 Wszystko: Wolne',
+        clearStandingBtn: '🧍 Wyczyść pozycję stojącą',
+        legendFree: 'Wolne',
+        legendOccupied: 'Zajęte',
+        legendUnknown: 'Nie wiem',
+        legendMine: 'Moje miejsca',
+        legendDisabled: '♿ Miejsce dla inwalidy (przed drzwiami śr.)',
+        disabledSeatTag: '♿ miejsce dla inwalidy',
+        driverCab: 'Kierowca',
+        windshield: 'Przednia szyba',
+        door1In: '← Drzwi 1 (Przód)',
+        door2Mid: '← Drzwi 2 (Środek)',
+        door3Rear: '← Drzwi 3 (Tył) →',
+        pramWheelchair: '♿ Strefa wózka / stojąca',
+        frontSection: 'CZŁON PRZEDNI',
+        rearSection: 'CZŁON TYLNY (18M)',
+        accordionLabel: 'PRZEGUB HARMONIJKOWY',
+        backBench: 'TYLNA KANAPA 5-OSOBOWA',
+        rear: 'TYŁ POJAZDU',
+        aisle: 'Korytarz',
+        wagonLabel: 'Wagon',
+        class1Badge: '1. KLASA (2+1)',
+        class2Badge: '2. KLASA (2+2)',
+        switchToClass1: 'Zmień na 1. kl.',
+        switchToClass2: 'Zmień na 2. kl.',
+        trainCab: 'Kabina maszynisty',
+        legendStanding: 'Stoję — ja tu jestem',
+        hereIAmLower: 'ja tu jestem',
+        standingZoneHint: 'Kliknij środek: ja tu jestem',
+        standingRowLabel: 'Przejście – Rząd',
+        standingBayDoor2Label: 'Strefa stojąca przy Drzwiach 2',
+        standingBellowsLabel: 'Przegub harmonijkowy (środek)',
+        standingWagonRowLabel: 'Przejście Rząd',
+        standingAddedToast: 'Oznaczono pozycję stojącą: ',
+        standingRemovedToast: 'Usunięto pozycję stojącą: ',
+        standingClearedToast: 'Wyczyszczono wszystkie pozycje stojące.',
+        standingAutoClearedOnSitToast: 'Usunięto pozycję stojącą (siadasz na swoim miejscu).',
+        whereStandingBadge: '🧍 Pozycja stojąca (ja tu jestem)',
+        pdfStandingTitle: 'POZYCJA STOJACA (JA TU JESTEM)',
+        pdfStandingShort: 'Stoje (ja tu jestem)',
+        schematicSubtitle: 'Kliknij fotel, aby zmienić status lub zaznaczyć wiele swoich miejsc, albo kliknij środek (korytarz), aby oznaczyć „ja tu jestem”.',
+        removeWagonTitle: 'Usuń wagon',
+        vestibuleDoors: 'Drzwi wejściowe • Przedsionek • Drzwi',
+        trainTable: 'STOLIK',
+        gangway: '⇄ Przejście międzywagonowe ⇄',
+        trainScrollHint: 'Przewiń poziomo, aby zobaczyć wszystkie wagony',
+        whereNoSeatTitle: 'Nie zaznaczono jeszcze Twoich miejsc',
+        whereNoSeatDesc: 'Wybierz tryb „Moje miejsca (wiele)” i kliknij jeden lub kilka foteli na schemacie albo dodaj je z listy poniżej.',
+        wherePickOnMap: '💺 Wskaż na schemacie',
+        whereCopyInfo: '📋 Kopiuj opis',
+        whereQuickSelectLabel: 'Dodaj miejsce do „Moje miejsca”',
+        whereSelectPlaceholder: '— Wybierz fotel —',
+        whereAddSeatBtn: '+ Dodaj moje miejsce',
+        whereBadge: '📍 Twoje miejsca w pojeździe',
+        whereHeadingPrefix: 'Gdzie siedzę',
+        whereDetailsTitle: 'Szczegóły miejsc i sąsiedztwa',
+        whereSectionLabel: 'Strefa / wagon',
+        wherePositionLabel: 'Położenie',
+        whereRowLabel: 'Rząd',
+        whereSideWindowLeft: 'Lewa strona — okno',
+        whereSideAisleLeft: 'Lewa strona — przy korytarzu',
+        whereSideAisleRight: 'Prawa strona — przy korytarzu',
+        whereSideWindowRight: 'Prawa strona — okno',
+        whereBackBenchPos: 'Tylna ława (tył pojazdu)',
+        whereFreeNeighbors: 'Wolne w pobliżu',
+        whereChangeBtn: '✏️ Zmień na schemacie',
+        whereRemoveSeatBtn: 'Usuń',
+        whereRemoveStandingBtn: 'Usuń punkt',
+        whereClearAllMineBtn: 'Odznacz wszystkie moje miejsca',
+        whereClearAllStandingBtn: 'Wyczyść pozycję stojącą',
+        whereCopiedToast: 'Skopiowano opis Twoich miejsc do schowka.',
+        whereCopyFailedToast: 'Nie udało się automatycznie skopiować tekstu.',
+        historyHeading: 'Historia zapisanych kursów',
+        historySubheading: 'Zapisane migawki kursów są przechowywane lokalnie w przeglądarce.',
+        historySaveCurrent: '+ Zapisz bieżący kurs',
+        historyClear: 'Wyczyść historię',
+        historyEmptyTitle: 'Brak zapisanych kursów w historii',
+        historyEmptyDesc: 'Kliknij „Zapisz do historii”, aby zachować podgląd, zatłoczenie i statystyki kursu.',
+        historyLoadBtn: 'Wczytaj',
+        historyDeleteBtn: 'Usuń',
+        historySavedToast: 'Zapisano kurs w historii.',
+        historyLoadedToast: 'Wczytano kurs z historii.',
+        historyDeletedToast: 'Usunięto wpis z historii.',
+        historyClearedToast: 'Historia została wyczyszczona.',
+        confirmTitle: 'Potwierdź akcję',
+        confirmOk: 'Potwierdź',
+        confirmCancel: 'Anuluj',
+        confirmDeleteRun: 'Czy na pewno chcesz usunąć bieżący kurs z tego dnia?',
+        confirmClearHistory: 'Czy na pewno chcesz usunąć wszystkie zapisane kursy z historii?',
+        runAddedToast: 'Dodano nowy kurs na wybrany dzień (wszystkie miejsca wolne).',
+        runDeletedToast: 'Usunięto kurs.',
+        lastRunResetToast: 'Ostatni kurs w dniu został zresetowany (wszystkie miejsca wolne).',
+        wagonAddedToast: 'Dodano wagon',
+        wagonRemovedToast: 'Usunięto wagon.',
+        minOneWagonToast: 'Pociąg musi mieć co najmniej 1 wagon.',
+        classSwitchedToast: 'Zmieniono klasę wagonu.',
+        crowdingSetToast: 'Ustawiono poziom zatłoczenia: ',
+        filledRestToast: 'Oznaczono resztę miejsc jako zajęte (Twoje miejsca i wolne zachowano).',
+        allUnknownToast: 'Pozostałe miejsca ustawiono jako „Nie wiem” (Twoje miejsca zachowano).',
+        clearedSeatsToast: 'Wszystkie miejsca ustawiono jako wolne.',
+        mySeatAddedToast: 'Dodano Twoje miejsce: nr ',
+        mySeatRemovedToast: 'Usunięto z Twoich miejsc: nr ',
+        mySeatsClearedToast: 'Odznaczono wszystkie Twoje miejsca.',
+        pdfReadyToast: 'Wygenerowano kolorowy PDF: ',
+        defaultRunLinePrefix: 'Kurs',
+        defaultDirection: 'Trasa niepodana',
+        pdfSumTitle: 'KOLOROWE PODSUMOWANIE KURSU',
+        pdfSchTitle: 'PELNY KOLOROWY SCHEMAT POJAZDU',
+        pdfDateLabel: 'Data',
+        pdfLineLabel: 'Linia / pociag',
+        pdfTimeLabel: 'Godzina',
+        pdfDirectionLabel: 'Kierunek / trasa',
+        pdfVehicleLabel: 'Pojazd',
+        pdfCrowdingLabel: 'Poziom zatloczenia',
+        pdfNoteLabel: 'Notatka',
+        pdfMySeatsTitle: 'MOJE MIEJSCA (GDZIE SIEDZE)',
+        pdfOccupiedSeatsTitle: 'ZAJETE MIEJSCA',
+        pdfUnknownSeatsTitle: 'MIEJSCA NIE WIEM',
+        pdfNoMySeats: 'Brak zaznaczonych miejsc wlasnych.',
+        pdfFree: 'Wolne',
+        pdfOccupied: 'Zajete',
+        pdfUnknown: 'Nie wiem',
+        pdfMine: 'Moje miejsce',
+        pdfNone: 'brak',
+      },
+      de: {
+        docTitle: 'Sitzplatz & Auslastung — Busse und Züge',
+        appTitle: 'Sitzplatz & Auslastung',
+        appSubtitle: 'Gelenkbus 18m • Linienbus 12m • Zug (1. & 2. Klasse) • Farbige PDF',
+        navPlanner: '💺 Plan & Fahrten',
+        navWhere: '📍 Wo sitze ich',
+        navHistory: '📚 Verlauf',
+        planDateLabel: 'Fahrttag',
+        runsHintTitle: 'Fahrten an diesem Tag',
+        runsHint: 'Füge mehrere Fahrten pro Tag hinzu und wechsle zwischen ihnen — alles wird im Browser gespeichert.',
+        addRun: '+ Fahrt hinzufügen',
+        saveHistory: '💾 Im Verlauf speichern',
+        pdfSummary: '🎨 PDF Zusammenfassung',
+        pdfScheme: '🗺️ PDF Vollplan',
+        deleteRun: '🗑️ Fahrt löschen',
+        runLineLabel: 'Linien- / Zugnummer',
+        runLinePlaceholder: 'z. B. 104 / RE5 / IC 820',
+        runTimeLabel: 'Abfahrtszeit / Fahrt',
+        runTimePlaceholder: 'z. B. 07:45',
+        runDirectionLabel: 'Richtung / Strecke',
+        runDirectionPlaceholder: 'z. B. Hauptbahnhof → Flughafen',
+        runNoteLabel: 'Notiz zur Fahrt',
+        runNotePlaceholder: 'z. B. voll ab Abschnitt A, letzter Wagen leer',
+        crowdingTitle: 'Auslastungsstufe des Fahrzeugs / der Fahrt',
+        crowdingDesc: 'Wähle eine Kachel zur Auslastung — wird in Fahrt, Verlauf und beiden PDFs gespeichert.',
+        chooseVehicle: 'Fahrzeugtyp wählen',
+        typeArticulated: 'Gelenkbus',
+        descArticulated: '18m • Fahrer • 3 Türen • Gelenk',
+        typeStandard: 'Linienbus',
+        descStandard: '12m • Fahrer • 2 Türen • 2+2',
+        typeTrain: 'Zug',
+        descTrain: 'Führerstand • Türen • 1./2. Kl. • Tische',
+        addWagon: '+ Wagen hinzufügen',
+        addWagon1: '+ 1. Kl.',
+        trainControlsHint: 'Jeder Wagen besitzt einen Schalter für 1./2. Klasse sowie Löschen.',
+        wagonsCountPrefix: 'Zugverband: ',
+        wagonsCountSuffix: ' Wagen',
+        statFree: 'Frei',
+        statOccupied: 'Belegt',
+        statUnknown: 'Unbekannt',
+        statMine: 'Meine Plätze',
+        statTotal: 'Plätze gesamt',
+        brushModeLabel: 'Was markieren:',
+        brushMine: '⭐ Meine Plätze (mehrere)',
+        brushStanding: '🧍 Stehe (ich stehe hier)',
+        brushFree: '🟢 Frei',
+        brushOccupied: '🔴 Belegt',
+        brushUnknown: '⚪ Unbekannt',
+        brushCycle: '🔄 Durchklicken',
+        fillRestOccupied: '🔴 Rest belegen (außer meine)',
+        allUnknown: '⚪ Alles: Unbekannt',
+        allFree: '🟢 Alles: Frei',
+        clearStandingBtn: '🧍 Stehplatz löschen',
+        legendFree: 'Frei',
+        legendOccupied: 'Belegt',
+        legendUnknown: 'Unbekannt',
+        legendMine: 'Meine Plätze',
+        legendDisabled: '♿ Behindertenplatz (vor Tür 2)',
+        disabledSeatTag: '♿ Behindertenplatz',
+        driverCab: 'Fahrer',
+        windshield: 'Frontscheibe',
+        door1In: '← Tür 1 (Vorne)',
+        door2Mid: '← Tür 2 (Mitte)',
+        door3Rear: '← Tür 3 (Hinten) →',
+        pramWheelchair: '♿ Rollstuhl / Kinderwagen',
+        frontSection: 'VORDERWAGEN',
+        rearSection: 'HINTERWAGEN (18M)',
+        accordionLabel: 'GELENK / FALTTUNNEL',
+        backBench: 'HINTERE 5ER-SITZBANK',
+        rear: 'FAHRZEUGHECK',
+        aisle: 'Gang',
+        wagonLabel: 'Wagen',
+        class1Badge: '1. KLASSE (2+1)',
+        class2Badge: '2. KLASSE (2+2)',
+        switchToClass1: 'Auf 1. Kl. ändern',
+        switchToClass2: 'Auf 2. Kl. ändern',
+        trainCab: 'Führerstand',
+        legendStanding: 'Stehplatz — ich stehe hier',
+        hereIAmLower: 'ich stehe hier',
+        standingZoneHint: 'Mitte tippen: ich stehe hier',
+        standingRowLabel: 'Mittelgang – Reihe',
+        standingBayDoor2Label: 'Stehbereich an Tür 2',
+        standingBellowsLabel: 'Gelenk (Mitte)',
+        standingWagonRowLabel: 'Mittelgang Reihe',
+        standingAddedToast: 'Stehplatz markiert: ',
+        standingRemovedToast: 'Stehplatz entfernt: ',
+        standingClearedToast: 'Alle Stehplätze gelöscht.',
+        standingAutoClearedOnSitToast: 'Stehplatz entfernt (du sitzt jetzt auf deinem Platz).',
+        whereStandingBadge: '🧍 Stehplatz (ich stehe hier)',
+        pdfStandingTitle: 'STEHPLATZ (ICH STEHE HIER)',
+        pdfStandingShort: 'Stehe (ich stehe hier)',
+        schematicSubtitle: 'Klicke auf einen Sitzplatz für deine Plätze oder tippe auf den Mittelgang / Stehbereich für „ich stehe hier“.',
+        removeWagonTitle: 'Wagen entfernen',
+        vestibuleDoors: 'Einstiegstüren • Einstiegsbereich • Türen',
+        trainTable: 'TISCH',
+        gangway: '⇄ Wagenübergang ⇄',
+        trainScrollHint: 'Horizontal scrollen, um alle Wagen zu sehen',
+        whereNoSeatTitle: 'Noch keine eigenen Plätze markiert',
+        whereNoSeatDesc: 'Wähle „Meine Plätze (mehrere)“ und klicke einen oder mehrere Sitze im Plan an oder füge sie unten hinzu.',
+        wherePickOnMap: '💺 Im Plan wählen',
+        whereCopyInfo: '📋 Info kopieren',
+        whereQuickSelectLabel: 'Platz zu „Meine Plätze“ hinzufügen',
+        whereSelectPlaceholder: '— Platz wählen —',
+        whereAddSeatBtn: '+ Meinen Platz hinzufügen',
+        whereBadge: '📍 Deine Plätze im Fahrzeug',
+        whereHeadingPrefix: 'Wo sitze ich',
+        whereDetailsTitle: 'Platzdetails & freie Nachbarplätze',
+        whereSectionLabel: 'Bereich / Wagen',
+        wherePositionLabel: 'Position',
+        whereRowLabel: 'Reihe',
+        whereSideWindowLeft: 'Links — Fenster',
+        whereSideAisleLeft: 'Links — Gang',
+        whereSideAisleRight: 'Rechts — Gang',
+        whereSideWindowRight: 'Rechts — Fenster',
+        whereBackBenchPos: 'Heckbank (Fahrzeugende)',
+        whereFreeNeighbors: 'Freie Plätze in der Nähe',
+        whereChangeBtn: '✏️ Im Plan ändern',
+        whereRemoveSeatBtn: 'Entfernen',
+        whereRemoveStandingBtn: 'Punkt entfernen',
+        whereClearAllMineBtn: 'Alle eigenen Plätze entfernen',
+        whereClearAllStandingBtn: 'Stehplatz löschen',
+        whereCopiedToast: 'Beschreibung deiner Plätze in die Zwischenablage kopiert.',
+        whereCopyFailedToast: 'Automatisches Kopieren nicht möglich.',
+        historyHeading: 'Verlauf gespeicherter Fahrten',
+        historySubheading: 'Gespeicherte Fahrten bleiben lokal im Browser erhalten.',
+        historySaveCurrent: '+ Aktuelle Fahrt speichern',
+        historyClear: 'Verlauf leeren',
+        historyEmptyTitle: 'Keine gespeicherten Fahrten im Verlauf',
+        historyEmptyDesc: 'Klicke auf „Im Verlauf speichern“, um Auslastung und Zahlen zu sichern.',
+        historyLoadBtn: 'Laden',
+        historyDeleteBtn: 'Löschen',
+        historySavedToast: 'Fahrt im Verlauf gespeichert.',
+        historyLoadedToast: 'Fahrt aus Verlauf geladen.',
+        historyDeletedToast: 'Eintrag aus Verlauf gelöscht.',
+        historyClearedToast: 'Verlauf wurde geleert.',
+        confirmTitle: 'Aktion bestätigen',
+        confirmOk: 'Bestätigen',
+        confirmCancel: 'Abbrechen',
+        confirmDeleteRun: 'Möchtest du die aktuelle Fahrt dieses Tages wirklich löschen?',
+        confirmClearHistory: 'Möchtest du wirklich alle gespeicherten Fahrten aus dem Verlauf löschen?',
+        runAddedToast: 'Neue Fahrt hinzugefügt (alle Plätze frei).',
+        runDeletedToast: 'Fahrt gelöscht.',
+        lastRunResetToast: 'Letzte Fahrt des Tages zurückgesetzt (alle Plätze frei).',
+        wagonAddedToast: 'Wagen hinzugefügt',
+        wagonRemovedToast: 'Wagen entfernt.',
+        minOneWagonToast: 'Der Zug muss mindestens 1 Wagen enthalten.',
+        classSwitchedToast: 'Wagenklasse geändert.',
+        crowdingSetToast: 'Auslastung gesetzt: ',
+        filledRestToast: 'Übrige Plätze auf Belegt gesetzt (eigene & freie Plätze blieben erhalten).',
+        allUnknownToast: 'Übrige Plätze auf Unbekannt gesetzt (eigene Plätze blieben erhalten).',
+        clearedSeatsToast: 'Alle Plätze auf Frei gesetzt.',
+        mySeatAddedToast: 'Eigener Platz hinzugefügt: Nr. ',
+        mySeatRemovedToast: 'Eigener Platz entfernt: Nr. ',
+        mySeatsClearedToast: 'Alle eigenen Plätze entfernt.',
+        pdfReadyToast: 'Farbiges PDF erstellt: ',
+        defaultRunLinePrefix: 'Fahrt',
+        defaultDirection: 'Strecke ohne Angabe',
+        pdfSumTitle: 'FARBIGE FAHRTZUSAMMENFASSUNG',
+        pdfSchTitle: 'VOLLSTAENDIGER FARBIGER FAHRZEUGPLAN',
+        pdfDateLabel: 'Datum',
+        pdfLineLabel: 'Linie / Zug',
+        pdfTimeLabel: 'Zeit',
+        pdfDirectionLabel: 'Richtung / Strecke',
+        pdfVehicleLabel: 'Fahrzeug',
+        pdfCrowdingLabel: 'Auslastung',
+        pdfNoteLabel: 'Notiz',
+        pdfMySeatsTitle: 'MEINE PLAETZE (WO SITZE ICH)',
+        pdfOccupiedSeatsTitle: 'BELEGTE PLAETZE',
+        pdfUnknownSeatsTitle: 'PLAETZE UNBEKANNT',
+        pdfNoMySeats: 'Keine eigenen Plaetze markiert.',
+        pdfFree: 'Frei',
+        pdfOccupied: 'Belegt',
+        pdfUnknown: 'Unbekannt',
+        pdfMine: 'Mein Platz',
+        pdfNone: 'keine',
+      },
+    };
+
+    const appState = {
+      lang: 'pl',
+      selectedDate: getTodayIso(),
+      daysData: {},
+      history: [],
+      brushMode: 'mine',
+      activeView: 'planner',
+    };
+
+    let lastGeneratedPdf = { bytes: null, filename: 'dokument.pdf' };
+
+    function t(key) {
+      return (I18N[appState.lang] && I18N[appState.lang][key]) || I18N.pl[key] || key;
+    }
+
+    function getCrowdingById(id) {
+      return CROWDING_LEVELS.find((c) => c.id === id) || CROWDING_LEVELS[1];
+    }
+
+    function getCrowdingLabel(id) {
+      const c = getCrowdingById(id);
+      const title = appState.lang === 'de' ? c.deTitle : c.plTitle;
+      const sub = appState.lang === 'de' ? c.deSub : c.plSub;
+      return `${title} (${sub})`;
+    }
+
+    function getTodayIso() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function makeSeat(id, label, meta = {}) {
+      return {
+        id,
+        label: String(label),
+        status: 'free',
+        userMarked: false,
+        isMine: false,
+        isDisabledPriority: Boolean(meta.isDisabledPriority),
+        section: meta.section || '',
+        rowNumber: meta.rowNumber || null,
+        sideHint: meta.sideHint || '',
+        wagonNumber: meta.wagonNumber || null,
+        seatClass: meta.seatClass || null,
+      };
+    }
+
+    function isDisabledPrioritySeat(seat) {
+      if (!seat) return false;
+      return /-r4-r[12]$/.test(seat.id) || /-f-r4-r[12]$/.test(seat.id);
+    }
+
+    function buildStandardBusLayout(prefix = 'std') {
+      let num = 1;
+      const rows = [];
+      for (let r = 1; r <= 9; r++) {
+        const isDisabledRightRow = r === 4;
+        rows.push({
+          rowNumber: r,
+          left: [
+            makeSeat(`${prefix}-r${r}-l1`, num++, { section: 'standard', rowNumber: r, sideHint: 'windowLeft' }),
+            makeSeat(`${prefix}-r${r}-l2`, num++, { section: 'standard', rowNumber: r, sideHint: 'aisleLeft' }),
+          ],
+          right: [
+            makeSeat(`${prefix}-r${r}-r1`, num++, {
+              section: 'standard',
+              rowNumber: r,
+              sideHint: 'aisleRight',
+              isDisabledPriority: isDisabledRightRow,
+            }),
+            makeSeat(`${prefix}-r${r}-r2`, num++, {
+              section: 'standard',
+              rowNumber: r,
+              sideHint: 'windowRight',
+              isDisabledPriority: isDisabledRightRow,
+            }),
+          ],
+        });
+      }
+      const backBench = [];
+      for (let b = 1; b <= 5; b++) {
+        backBench.push(makeSeat(`${prefix}-back-${b}`, num++, { section: 'standardBack', rowNumber: 10, sideHint: 'backBench' }));
+      }
+      return { rows, backBench };
+    }
+
+    function buildArticulatedBusLayout(prefix = 'art') {
+      let num = 1;
+      const frontRows = [];
+      for (let r = 1; r <= 6; r++) {
+        const isDisabledRightRow = r === 4;
+        frontRows.push({
+          rowNumber: r,
+          left: [
+            makeSeat(`${prefix}-f-r${r}-l1`, num++, { section: 'artFront', rowNumber: r, sideHint: 'windowLeft' }),
+            makeSeat(`${prefix}-f-r${r}-l2`, num++, { section: 'artFront', rowNumber: r, sideHint: 'aisleLeft' }),
+          ],
+          right: [
+            makeSeat(`${prefix}-f-r${r}-r1`, num++, {
+              section: 'artFront',
+              rowNumber: r,
+              sideHint: 'aisleRight',
+              isDisabledPriority: isDisabledRightRow,
+            }),
+            makeSeat(`${prefix}-f-r${r}-r2`, num++, {
+              section: 'artFront',
+              rowNumber: r,
+              sideHint: 'windowRight',
+              isDisabledPriority: isDisabledRightRow,
+            }),
+          ],
+        });
+      }
+
+      const rearRows = [];
+      for (let r = 7; r <= 12; r++) {
+        rearRows.push({
+          rowNumber: r,
+          left: [
+            makeSeat(`${prefix}-b-r${r}-l1`, num++, { section: 'artRear', rowNumber: r, sideHint: 'windowLeft' }),
+            makeSeat(`${prefix}-b-r${r}-l2`, num++, { section: 'artRear', rowNumber: r, sideHint: 'aisleLeft' }),
+          ],
+          right: [
+            makeSeat(`${prefix}-b-r${r}-r1`, num++, { section: 'artRear', rowNumber: r, sideHint: 'aisleRight' }),
+            makeSeat(`${prefix}-b-r${r}-r2`, num++, { section: 'artRear', rowNumber: r, sideHint: 'windowRight' }),
+          ],
+        });
+      }
+
+      const backBench = [];
+      for (let b = 1; b <= 5; b++) {
+        backBench.push(makeSeat(`${prefix}-back-${b}`, num++, { section: 'artBack', rowNumber: 13, sideHint: 'backBench' }));
+      }
+
+      return { frontRows, rearRows, backBench };
+    }
+
+    function buildTrainWagon(wagonNumber, seatClass = '2') {
+      const isFirst = seatClass === '1';
+      const rows = [];
+      let seatIdx = 1;
+      for (let r = 1; r <= 7; r++) {
+        const left = [
+          makeSeat(`w${wagonNumber}-r${r}-l1`, `W${wagonNumber}-${seatIdx++}`, {
+            section: 'train',
+            rowNumber: r,
+            sideHint: 'windowLeft',
+            wagonNumber,
+            seatClass,
+          }),
+          makeSeat(`w${wagonNumber}-r${r}-l2`, `W${wagonNumber}-${seatIdx++}`, {
+            section: 'train',
+            rowNumber: r,
+            sideHint: 'aisleLeft',
+            wagonNumber,
+            seatClass,
+          }),
+        ];
+
+        const right = isFirst
+          ? [
+              makeSeat(`w${wagonNumber}-r${r}-r1`, `W${wagonNumber}-${seatIdx++}`, {
+                section: 'train',
+                rowNumber: r,
+                sideHint: 'windowRight',
+                wagonNumber,
+                seatClass,
+              }),
+            ]
+          : [
+              makeSeat(`w${wagonNumber}-r${r}-r1`, `W${wagonNumber}-${seatIdx++}`, {
+                section: 'train',
+                rowNumber: r,
+                sideHint: 'aisleRight',
+                wagonNumber,
+                seatClass,
+              }),
+              makeSeat(`w${wagonNumber}-r${r}-r2`, `W${wagonNumber}-${seatIdx++}`, {
+                section: 'train',
+                rowNumber: r,
+                sideHint: 'windowRight',
+                wagonNumber,
+                seatClass,
+              }),
+            ];
+
+        rows.push({ rowNumber: r, left, right });
+      }
+
+      return {
+        id: `wagon-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        seatClass: isFirst ? '1' : '2',
+        rows,
+      };
+    }
+
+    function createDefaultRun(index = 1) {
+      const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      return {
+        id: runId,
+        line: `${t('defaultRunLinePrefix')} ${index}`,
+        time: '',
+        direction: '',
+        note: '',
+        crowdingLevel: 'light',
+        vehicleType: 'articulated',
+        mySeatIds: [],
+        standingSpots: [],
+        updatedAt: new Date().toISOString(),
+        layouts: {
+          standard: buildStandardBusLayout(`${runId}-std`),
+          articulated: buildArticulatedBusLayout(`${runId}-art`),
+          train: {
+            wagons: [
+              buildTrainWagon(1, '1'),
+              buildTrainWagon(2, '2'),
+              buildTrainWagon(3, '2'),
+            ],
+          },
+        },
+      };
+    }
+
+    function ensureDateEntry(dateStr) {
+      if (!appState.daysData[dateStr] || !Array.isArray(appState.daysData[dateStr].runs) || appState.daysData[dateStr].runs.length === 0) {
+        const firstRun = createDefaultRun(1);
+        appState.daysData[dateStr] = {
+          runs: [firstRun],
+          activeRunId: firstRun.id,
+        };
+      }
+      const entry = appState.daysData[dateStr];
+      if (!entry.runs.some((r) => r.id === entry.activeRunId)) {
+        entry.activeRunId = entry.runs[0].id;
+      }
+      return entry;
+    }
+
+    function getActiveRun() {
+      const entry = ensureDateEntry(appState.selectedDate);
+      return entry.runs.find((r) => r.id === entry.activeRunId) || entry.runs[0];
+    }
+
+    function getActiveSeatsWithMeta(run) {
+      const items = [];
+      if (!run || !run.layouts) return items;
+
+      if (run.vehicleType === 'standard') {
+        const layout = run.layouts.standard;
+        (layout?.rows || []).forEach((row) => {
+          [...(row.left || []), ...(row.right || [])].forEach((seat) => {
+            items.push({
+              seat,
+              sectionLabel: t('frontSection'),
+              rowNumber: row.rowNumber,
+              wagonNumber: null,
+              seatClass: null,
+            });
+          });
+        });
+        (layout?.backBench || []).forEach((seat) => {
+          items.push({
+            seat,
+            sectionLabel: t('backBench'),
+            rowNumber: seat.rowNumber || null,
+            wagonNumber: null,
+            seatClass: null,
+          });
+        });
+      } else if (run.vehicleType === 'articulated') {
+        const layout = run.layouts.articulated;
+        (layout?.frontRows || []).forEach((row) => {
+          [...(row.left || []), ...(row.right || [])].forEach((seat) => {
+            items.push({
+              seat,
+              sectionLabel: t('frontSection'),
+              rowNumber: row.rowNumber,
+              wagonNumber: null,
+              seatClass: null,
+            });
+          });
+        });
+        (layout?.rearRows || []).forEach((row) => {
+          [...(row.left || []), ...(row.right || [])].forEach((seat) => {
+            items.push({
+              seat,
+              sectionLabel: t('rearSection'),
+              rowNumber: row.rowNumber,
+              wagonNumber: null,
+              seatClass: null,
+            });
+          });
+        });
+        (layout?.backBench || []).forEach((seat) => {
+          items.push({
+            seat,
+            sectionLabel: t('backBench'),
+            rowNumber: seat.rowNumber || null,
+            wagonNumber: null,
+            seatClass: null,
+          });
+        });
+      } else if (run.vehicleType === 'train') {
+        const wagons = run.layouts.train?.wagons || [];
+        wagons.forEach((wagon, idx) => {
+          const wNum = idx + 1;
+          (wagon.rows || []).forEach((row) => {
+            [...(row.left || []), ...(row.right || [])].forEach((seat) => {
+              items.push({
+                seat,
+                sectionLabel: `${t('wagonLabel')} #${wNum} (${wagon.seatClass}. ${appState.lang === 'de' ? 'Klasse' : 'klasa'})`,
+                rowNumber: row.rowNumber,
+                wagonNumber: wNum,
+                seatClass: wagon.seatClass,
+              });
+            });
+          });
+        });
+      }
+
+      return items;
+    }
+
+    function getSideHintText(sideHint) {
+      switch (sideHint) {
+        case 'windowLeft': return t('whereSideWindowLeft');
+        case 'aisleLeft': return t('whereSideAisleLeft');
+        case 'aisleRight': return t('whereSideAisleRight');
+        case 'windowRight': return t('whereSideWindowRight');
+        case 'backBench': return t('whereBackBenchPos');
+        default: return '';
+      }
+    }
+
+    function isSeatMine(run, seat) {
+      if (!run || !seat) return false;
+      if (seat.isMine) return true;
+      if (Array.isArray(run.mySeatIds) && run.mySeatIds.includes(seat.id)) return true;
+      if (run.mySeatId && run.mySeatId === seat.id) return true;
+      return false;
+    }
+
+    function getMySeatsMeta(run) {
+      const items = getActiveSeatsWithMeta(run);
+      return items
+        .filter((item) => isSeatMine(run, item.seat))
+        .map((item) => {
+          const baseHint = getSideHintText(item.seat.sideHint);
+          const disabledNote = isDisabledPrioritySeat(item.seat) ? ` (${t('disabledSeatTag')})` : '';
+          return {
+            ...item,
+            positionHint: `${baseHint}${disabledNote}`,
+          };
+        });
+    }
+
+    function getStandingSpotsCatalog(run) {
+      if (!run) return [];
+      const list = [];
+      if (run.vehicleType === 'standard') {
+        const rows = run.layouts?.standard?.rows || [];
+        rows.forEach((row, idx) => {
+          list.push({
+            id: `std-aisle-r${row.rowNumber}`,
+            label: `${t('standingRowLabel')} ${row.rowNumber}`,
+            shortRow: `${row.rowNumber}`,
+          });
+          if (idx === 3) {
+            list.push({
+              id: 'std-bay-door2',
+              label: t('standingBayDoor2Label'),
+              shortRow: 'D2',
+            });
+          }
+        });
+      } else if (run.vehicleType === 'articulated') {
+        const frontRows = run.layouts?.articulated?.frontRows || [];
+        frontRows.forEach((row, idx) => {
+          list.push({
+            id: `art-front-aisle-r${row.rowNumber}`,
+            label: `${t('frontSection')} • ${t('standingRowLabel')} ${row.rowNumber}`,
+            shortRow: `${row.rowNumber}`,
+          });
+          if (idx === 3) {
+            list.push({
+              id: 'art-bay-door2',
+              label: `${t('frontSection')} • ${t('standingBayDoor2Label')}`,
+              shortRow: 'D2',
+            });
+          }
+        });
+        list.push({
+          id: 'art-bellows-center',
+          label: t('standingBellowsLabel'),
+          shortRow: '18m',
+        });
+        const rearRows = run.layouts?.articulated?.rearRows || [];
+        rearRows.forEach((row) => {
+          list.push({
+            id: `art-rear-aisle-r${row.rowNumber}`,
+            label: `${t('rearSection')} • ${t('standingRowLabel')} ${row.rowNumber}`,
+            shortRow: `${row.rowNumber}`,
+          });
+        });
+      } else if (run.vehicleType === 'train') {
+        const wagons = run.layouts?.train?.wagons || [];
+        wagons.forEach((wagon, idx) => {
+          const wNum = idx + 1;
+          (wagon.rows || []).forEach((row) => {
+            list.push({
+              id: `car-${wNum}-aisle-${row.rowNumber}`,
+              label: `${t('wagonLabel')} ${wNum} – ${t('standingWagonRowLabel')} ${row.rowNumber}`,
+              shortRow: `${row.rowNumber}`,
+              wagonNumber: wNum,
+              rowNumber: row.rowNumber,
+            });
+          });
+        });
+      }
+      return list;
+    }
+
+    function isStandingSpotActive(run, spotId) {
+      if (!run || !Array.isArray(run.standingSpots)) return false;
+      return run.standingSpots.includes(spotId);
+    }
+
+    function getActiveStandingSpotsMeta(run) {
+      if (!run || !Array.isArray(run.standingSpots)) return [];
+      const catalog = getStandingSpotsCatalog(run);
+      const map = new Map(catalog.map((c) => [c.id, c]));
+      return run.standingSpots
+        .map((id) => map.get(id))
+        .filter(Boolean);
+    }
+
+    function toggleStandingSpot(spotId) {
+      const run = getActiveRun();
+      if (!run || !spotId) return;
+      if (!Array.isArray(run.standingSpots)) run.standingSpots = [];
+      const catalog = getStandingSpotsCatalog(run);
+      const meta = catalog.find((c) => c.id === spotId);
+      const label = meta ? meta.label : spotId;
+
+      if (run.standingSpots.includes(spotId)) {
+        run.standingSpots = run.standingSpots.filter((id) => id !== spotId);
+        showToast(`${t('standingRemovedToast')}${label}`, 'info');
+      } else {
+        run.standingSpots.push(spotId);
+        showToast(`${t('standingAddedToast')}${label} (${t('hereIAmLower')})`, 'success');
+      }
+
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderStats();
+      renderVehicleCanvas();
+      if (appState.activeView === 'where') renderWhereView();
+    }
+
+    function clearAllStandingSpots() {
+      const run = getActiveRun();
+      if (!run) return;
+      run.standingSpots = [];
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderStats();
+      renderVehicleCanvas();
+      if (appState.activeView === 'where') renderWhereView();
+      showToast(t('standingClearedToast'), 'info');
+    }
+
+    function getOccupancySummary(run) {
+      const items = getActiveSeatsWithMeta(run);
+      let free = 0;
+      let occupied = 0;
+      let unknown = 0;
+      let mineCount = 0;
+      items.forEach(({ seat }) => {
+        if (seat.status === 'occupied') occupied++;
+        else if (seat.status === 'unknown') unknown++;
+        else free++;
+        if (isSeatMine(run, seat)) mineCount++;
+      });
+      return { total: items.length, free, occupied, unknown, mineCount };
+    }
+
+    function getVehicleTypeName(type) {
+      if (type === 'standard') return t('typeStandard');
+      if (type === 'train') return t('typeTrain');
+      return t('typeArticulated');
+    }
+
+    function showToast(message, tone = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const palette = {
+        success: 'bg-emerald-900 border-emerald-500 text-emerald-50',
+        error: 'bg-rose-900 border-rose-500 text-rose-50',
+        warning: 'bg-amber-900 border-amber-500 text-amber-50',
+        info: 'bg-slate-900 border-sky-500 text-slate-50',
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl border-l-4 shadow-lg text-xs sm:text-sm font-semibold pointer-events-auto transition ${palette[tone] || palette.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 220);
+      }, 2800);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title || t('confirmTitle');
+      document.getElementById('confirm-message').textContent = message;
+      const okBtn = document.getElementById('confirm-ok-btn');
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+      okBtn.textContent = t('confirmOk');
+      cancelBtn.textContent = t('confirmCancel');
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+      modal.classList.remove('hidden');
+    }
+
+    function persistToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.DAYS, JSON.stringify(appState.daysData));
+        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(appState.history));
+        localStorage.setItem(STORAGE_KEYS.SELECTED_DATE, appState.selectedDate);
+        localStorage.setItem(STORAGE_KEYS.LANG, appState.lang);
+      } catch (err) {
+        console.error('localStorage save error:', err);
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const savedLang = localStorage.getItem(STORAGE_KEYS.LANG);
+        if (savedLang === 'pl' || savedLang === 'de') appState.lang = savedLang;
+
+        const savedDate = localStorage.getItem(STORAGE_KEYS.SELECTED_DATE);
+        if (savedDate && /^\d{4}-\d{2}-\d{2}$/.test(savedDate)) appState.selectedDate = savedDate;
+
+        const rawDays = localStorage.getItem(STORAGE_KEYS.DAYS);
+        if (rawDays) {
+          const parsed = JSON.parse(rawDays);
+          if (parsed && typeof parsed === 'object') appState.daysData = parsed;
+        }
+
+        const rawHistory = localStorage.getItem(STORAGE_KEYS.HISTORY);
+        if (rawHistory) {
+          const parsedHist = JSON.parse(rawHistory);
+          if (Array.isArray(parsedHist)) appState.history = parsedHist;
+        }
+      } catch (err) {
+        console.error('localStorage load error:', err);
+      }
+      ensureDateEntry(appState.selectedDate);
+    }
+
+    function setLanguage(lang) {
+      if (lang !== 'pl' && lang !== 'de') return;
+      appState.lang = lang;
+      document.documentElement.lang = lang;
+      persistToStorage();
+      renderAll();
+    }
+
+    function switchView(viewName) {
+      appState.activeView = viewName;
+      ['planner', 'where', 'history'].forEach((v) => {
+        const el = document.getElementById(`view-${v}`);
+        const nav = document.getElementById(`nav-${v}`);
+        if (el) {
+          if (v === viewName) el.classList.remove('hidden');
+          else el.classList.add('hidden');
+        }
+        if (nav) {
+          if (v === viewName) {
+            nav.className = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-500 text-white shadow flex items-center gap-1.5 cursor-pointer';
+          } else {
+            nav.className = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white hover:bg-slate-700/70 flex items-center gap-1.5 cursor-pointer';
+          }
+        }
+      });
+      if (viewName === 'where') renderWhereView();
+      if (viewName === 'history') renderHistory();
+    }
+
+    function handleDateChange(newDate) {
+      if (!newDate) return;
+      appState.selectedDate = newDate;
+      ensureDateEntry(newDate);
+      persistToStorage();
+      renderAll();
+    }
+
+    function selectRun(runId) {
+      const dayObj = ensureDateEntry(appState.selectedDate);
+      if (dayObj.runs.some((r) => r.id === runId)) {
+        dayObj.activeRunId = runId;
+        persistToStorage();
+        renderAll();
+      }
+    }
+
+    function addNewRun() {
+      const dayObj = ensureDateEntry(appState.selectedDate);
+      const newRun = createDefaultRun(dayObj.runs.length + 1);
+      dayObj.runs.push(newRun);
+      dayObj.activeRunId = newRun.id;
+      persistToStorage();
+      renderAll();
+      showToast(t('runAddedToast'), 'success');
+    }
+
+    function updateActiveRunField(field, value) {
+      const run = getActiveRun();
+      if (!run) return;
+      run[field] = value;
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderRunsTabs();
+      if (appState.activeView === 'where') renderWhereView();
+    }
+
+    function setCrowdingLevel(levelId) {
+      const run = getActiveRun();
+      if (!run) return;
+      run.crowdingLevel = levelId;
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderCrowdingTiles();
+      showToast(`${t('crowdingSetToast')}${getCrowdingLabel(levelId)}`, 'info');
+    }
+
+    function deleteCurrentRun() {
+      openConfirmModal(t('confirmTitle'), t('confirmDeleteRun'), () => {
+        const dayObj = ensureDateEntry(appState.selectedDate);
+        if (dayObj.runs.length <= 1) {
+          const fresh = createDefaultRun(1);
+          dayObj.runs = [fresh];
+          dayObj.activeRunId = fresh.id;
+          persistToStorage();
+          renderAll();
+          showToast(t('lastRunResetToast'), 'info');
+          return;
+        }
+        dayObj.runs = dayObj.runs.filter((r) => r.id !== dayObj.activeRunId);
+        dayObj.activeRunId = dayObj.runs[0].id;
+        persistToStorage();
+        renderAll();
+        showToast(t('runDeletedToast'), 'info');
+      });
+    }
+
+    function setVehicleType(type) {
+      const run = getActiveRun();
+      if (!run) return;
+      run.vehicleType = type;
+      if (type === 'train') {
+        if (!run.layouts.train) run.layouts.train = { wagons: [] };
+        if (run.layouts.train.wagons.length === 0) {
+          run.layouts.train.wagons.push(buildTrainWagon(1, '2'));
+        }
+      }
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+    }
+
+    function addWagon(seatClass = '2') {
+      const run = getActiveRun();
+      if (!run) return;
+      if (!run.layouts.train) run.layouts.train = { wagons: [] };
+      const nextNum = run.layouts.train.wagons.length + 1;
+      run.layouts.train.wagons.push(buildTrainWagon(nextNum, seatClass));
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+      showToast(`${t('wagonAddedToast')} #${nextNum} (${seatClass}. ${appState.lang === 'de' ? 'Klasse' : 'klasa'}).`, 'success');
+    }
+
+    function toggleWagonClass(wagonId) {
+      const run = getActiveRun();
+      const wagons = run?.layouts?.train?.wagons || [];
+      const wIdx = wagons.findIndex((w) => w.id === wagonId);
+      const target = wagons[wIdx];
+      if (!target) return;
+
+      const nextClass = target.seatClass === '1' ? '2' : '1';
+      target.seatClass = nextClass;
+      target.rows.forEach((row) => {
+        [...(row.left || []), ...(row.right || [])].forEach((seat) => {
+          seat.seatClass = nextClass;
+        });
+        if (nextClass === '1' && row.right.length > 1) {
+          const removedIds = new Set(row.right.slice(1).map((s) => s.id));
+          run.mySeatIds = (run.mySeatIds || []).filter((id) => !removedIds.has(id));
+          row.right = row.right.slice(0, 1);
+        } else if (nextClass === '2' && row.right.length < 2) {
+          const wNum = wIdx + 1;
+          const extraSeat = makeSeat(`${wagonId}-r${row.rowNumber}-r2`, `W${wNum}-${row.rowNumber * 4}`, {
+            section: 'train',
+            rowNumber: row.rowNumber,
+            sideHint: 'windowRight',
+            wagonNumber: wNum,
+            seatClass: '2',
+          });
+          row.right.push(extraSeat);
+        }
+      });
+
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+      showToast(t('classSwitchedToast'), 'info');
+    }
+
+    function removeWagon(wagonId) {
+      const run = getActiveRun();
+      const wagons = run?.layouts?.train?.wagons || [];
+      if (wagons.length <= 1) {
+        showToast(t('minOneWagonToast'), 'warning');
+        return;
+      }
+      const idx = wagons.findIndex((w) => w.id === wagonId);
+      if (idx === -1) return;
+      wagons.splice(idx, 1);
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+      showToast(t('wagonRemovedToast'), 'info');
+    }
+
+    function setBrushMode(mode) {
+      appState.brushMode = mode;
+      renderBrushButtons();
+    }
+
+    /**
+     * Wielokrotne zaznaczanie / odznaczanie miejsc jako "Moje miejsce / Mein Platz".
+     * Automatycznie usuwa pozycję stojącą (standingSpots), bo użytkownik siada.
+     */
+    function toggleMySeat(seatId, forceAdd = false) {
+      const run = getActiveRun();
+      if (!run || !seatId) return;
+      const items = getActiveSeatsWithMeta(run);
+      const target = items.find((it) => it.seat.id === seatId);
+      if (!target) return;
+
+      if (!Array.isArray(run.mySeatIds)) run.mySeatIds = [];
+      const currentlyMine = isSeatMine(run, target.seat);
+      let clearedStanding = false;
+
+      if (currentlyMine && !forceAdd) {
+        target.seat.isMine = false;
+        run.mySeatIds = run.mySeatIds.filter((id) => id !== seatId);
+        if (run.mySeatId === seatId) run.mySeatId = null;
+        showToast(`${t('mySeatRemovedToast')}${target.seat.label}`, 'info');
+      } else {
+        target.seat.isMine = true;
+        if (!run.mySeatIds.includes(seatId)) run.mySeatIds.push(seatId);
+        if (target.seat.status === 'occupied') {
+          target.seat.status = 'free';
+        }
+        if (Array.isArray(run.standingSpots) && run.standingSpots.length > 0) {
+          run.standingSpots = [];
+          clearedStanding = true;
+        }
+        showToast(
+          clearedStanding
+            ? `${t('mySeatAddedToast')}${target.seat.label} — ${t('standingAutoClearedOnSitToast')}`
+            : `${t('mySeatAddedToast')}${target.seat.label}`,
+          'success'
+        );
+      }
+
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderStats();
+      renderVehicleCanvas();
+      if (appState.activeView === 'where') renderWhereView();
+    }
+
+    function clearAllMySeats() {
+      const run = getActiveRun();
+      if (!run) return;
+      const items = getActiveSeatsWithMeta(run);
+      items.forEach(({ seat }) => {
+        seat.isMine = false;
+      });
+      run.mySeatIds = [];
+      run.mySeatId = null;
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderStats();
+      renderVehicleCanvas();
+      if (appState.activeView === 'where') renderWhereView();
+      showToast(t('mySeatsClearedToast'), 'info');
+    }
+
+    function handleSeatClick(seatId) {
+      const run = getActiveRun();
+      if (!run) return;
+
+      if (appState.brushMode === 'mine' || appState.brushMode === 'standing') {
+        toggleMySeat(seatId, false);
+        return;
+      }
+
+      const items = getActiveSeatsWithMeta(run);
+      const entry = items.find((item) => item.seat.id === seatId);
+      if (!entry) return;
+      const { seat } = entry;
+
+      if (appState.brushMode === 'cycle') {
+        if (seat.status === 'free') seat.status = 'occupied';
+        else if (seat.status === 'occupied') seat.status = 'unknown';
+        else seat.status = 'free';
+      } else {
+        seat.status = appState.brushMode;
+      }
+
+      if (isSeatMine(run, seat) && seat.status === 'occupied') {
+        seat.status = 'free';
+      }
+
+      seat.userMarked = true;
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderStats();
+      renderVehicleCanvas();
+      if (appState.activeView === 'where') renderWhereView();
+    }
+
+    function fillRestOccupiedExceptMine() {
+      const run = getActiveRun();
+      if (!run) return;
+      const items = getActiveSeatsWithMeta(run);
+      items.forEach(({ seat }) => {
+        if (!isSeatMine(run, seat)) {
+          seat.status = 'occupied';
+          seat.userMarked = true;
+        }
+      });
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+      showToast(t('filledRestToast'), 'success');
+    }
+
+    function setAllUnknown() {
+      const run = getActiveRun();
+      if (!run) return;
+      const items = getActiveSeatsWithMeta(run);
+      items.forEach(({ seat }) => {
+        if (!isSeatMine(run, seat)) {
+          seat.status = 'unknown';
+          seat.userMarked = true;
+        }
+      });
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+      showToast(t('allUnknownToast'), 'info');
+    }
+
+    function resetAllSeats() {
+      const run = getActiveRun();
+      if (!run) return;
+      const items = getActiveSeatsWithMeta(run);
+      items.forEach(({ seat }) => {
+        seat.status = 'free';
+        seat.userMarked = false;
+        seat.isMine = false;
+      });
+      run.mySeatIds = [];
+      run.mySeatId = null;
+      run.standingSpots = [];
+      run.updatedAt = new Date().toISOString();
+      persistToStorage();
+      renderAll();
+      showToast(t('clearedSeatsToast'), 'info');
+    }
+
+    function saveCurrentRunToHistory() {
+      const run = getActiveRun();
+      if (!run) return;
+      const summary = getOccupancySummary(run);
+      const wagonsInfo =
+        run.vehicleType === 'train'
+          ? (run.layouts.train?.wagons || [])
+              .map((w, i) => `#${i + 1} (${w.seatClass}. ${appState.lang === 'de' ? 'Kl.' : 'kl.'})`)
+              .join(', ')
+          : null;
+
+      const snapshot = {
+        id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: appState.selectedDate,
+        savedAt: new Date().toLocaleTimeString(appState.lang === 'de' ? 'de-DE' : 'pl-PL', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        line: run.line || t('defaultRunLinePrefix'),
+        time: run.time || '',
+        direction: run.direction || '',
+        note: run.note || '',
+        crowdingLevel: run.crowdingLevel || 'light',
+        vehicleType: run.vehicleType,
+        wagonsInfo,
+        summary,
+        runData: JSON.parse(JSON.stringify(run)),
+      };
+
+      appState.history.unshift(snapshot);
+      persistToStorage();
+      updateHistoryBadge();
+      renderHistory();
+      showToast(t('historySavedToast'), 'success');
+    }
+
+    function loadHistoryItem(histId) {
+      const item = appState.history.find((h) => h.id === histId);
+      if (!item || !item.runData) return;
+
+      const clonedRun = JSON.parse(JSON.stringify(item.runData));
+      clonedRun.id = `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      clonedRun.updatedAt = new Date().toISOString();
+
+      appState.selectedDate = item.date || getTodayIso();
+      const dayObj = ensureDateEntry(appState.selectedDate);
+      dayObj.runs.push(clonedRun);
+      dayObj.activeRunId = clonedRun.id;
+
+      persistToStorage();
+      switchView('planner');
+      renderAll();
+      showToast(t('historyLoadedToast'), 'success');
+    }
+
+    function deleteHistoryItem(histId) {
+      appState.history = appState.history.filter((h) => h.id !== histId);
+      persistToStorage();
+      updateHistoryBadge();
+      renderHistory();
+      showToast(t('historyDeletedToast'), 'info');
+    }
+
+    function clearAllHistory() {
+      if (appState.history.length === 0) return;
+      openConfirmModal(t('confirmTitle'), t('confirmClearHistory'), () => {
+        appState.history = [];
+        persistToStorage();
+        updateHistoryBadge();
+        renderHistory();
+        showToast(t('historyClearedToast'), 'info');
+      });
+    }
+
+    function buildWhereAmIText(run) {
+      const mineList = getMySeatsMeta(run);
+      const standingList = getActiveStandingSpotsMeta(run);
+      const linePart = run.line ? `${appState.lang === 'de' ? 'Linie/Zug' : 'Linia/Pociąg'} ${run.line}` : t('defaultRunLinePrefix');
+      const timePart = run.time ? ` (${run.time})` : '';
+      const dirPart = run.direction ? ` -> ${run.direction}` : '';
+      const crowdPart = ` [${getCrowdingLabel(run.crowdingLevel)}]`;
+
+      if (mineList.length === 0 && standingList.length === 0) {
+        return `${appState.lang === 'de' ? 'Fahrt' : 'Kurs'}: ${linePart}${timePart}${dirPart}${crowdPart} | ${t('whereNoSeatTitle')}`;
+      }
+
+      const parts = [];
+      if (mineList.length > 0) {
+        const seatsDesc = mineList
+          .map((m) => {
+            const wPart = m.wagonNumber ? `${t('wagonLabel')} #${m.wagonNumber}, ` : '';
+            return `#${m.seat.label} (${wPart}${m.sectionLabel}, ${m.positionHint})`;
+          })
+          .join('; ');
+        parts.push(appState.lang === 'de' ? `Meine Plätze: ${seatsDesc}` : `Moje miejsca: ${seatsDesc}`);
+      }
+
+      if (standingList.length > 0) {
+        const standDesc = standingList.map((s) => `${s.label} (${t('hereIAmLower')})`).join('; ');
+        parts.push(appState.lang === 'de' ? `Stehplatz (${t('hereIAmLower')}): ${standDesc}` : `Stoję (${t('hereIAmLower')}): ${standDesc}`);
+      }
+
+      return `${parts.join(' | ')} — ${linePart}${timePart}${dirPart}${crowdPart}.`;
+    }
+
+    function copyWhereAmIToClipboard() {
+      const run = getActiveRun();
+      const text = buildWhereAmIText(run);
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+
+        if (ok) {
+          showToast(t('whereCopiedToast'), 'success');
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast(t('whereCopiedToast'), 'success'),
+            () => showToast(t('whereCopyFailedToast'), 'warning')
+          );
+        } else {
+          showToast(t('whereCopyFailedToast'), 'warning');
+        }
+      } catch (err) {
+        console.error('Copy error:', err);
+        showToast(t('whereCopyFailedToast'), 'warning');
+      }
+    }
+
+    function renderStaticTexts() {
+      document.title = t('docTitle');
+      document.getElementById('app-title').textContent = t('appTitle');
+      document.getElementById('app-subtitle').textContent = t('appSubtitle');
+      document.getElementById('nav-planner-label').textContent = t('navPlanner');
+      document.getElementById('nav-where-label').textContent = t('navWhere');
+      document.getElementById('nav-history-label').textContent = t('navHistory');
+
+      document.getElementById('label-plan-date').textContent = t('planDateLabel');
+      document.getElementById('label-runs-hint-title').textContent = t('runsHintTitle');
+      document.getElementById('label-runs-hint').textContent = t('runsHint');
+      document.getElementById('btn-add-run').textContent = t('addRun');
+      document.getElementById('btn-save-history').textContent = t('saveHistory');
+      document.getElementById('btn-pdf-summary').textContent = t('pdfSummary');
+      document.getElementById('btn-pdf-scheme').textContent = t('pdfScheme');
+      document.getElementById('btn-delete-run').textContent = t('deleteRun');
+
+      document.getElementById('label-run-line').textContent = t('runLineLabel');
+      document.getElementById('run-line').placeholder = t('runLinePlaceholder');
+      document.getElementById('label-run-time').textContent = t('runTimeLabel');
+      document.getElementById('run-time').placeholder = t('runTimePlaceholder');
+      document.getElementById('label-run-direction').textContent = t('runDirectionLabel');
+      document.getElementById('run-direction').placeholder = t('runDirectionPlaceholder');
+      document.getElementById('label-run-note').textContent = t('runNoteLabel');
+      document.getElementById('run-note').placeholder = t('runNotePlaceholder');
+
+      document.getElementById('label-crowding-title').textContent = t('crowdingTitle');
+      document.getElementById('label-crowding-desc').textContent = t('crowdingDesc');
+
+      document.getElementById('label-choose-vehicle').textContent = t('chooseVehicle');
+      document.getElementById('title-type-articulated').textContent = t('typeArticulated');
+      document.getElementById('desc-type-articulated').textContent = t('descArticulated');
+      document.getElementById('title-type-standard').textContent = t('typeStandard');
+      document.getElementById('desc-type-standard').textContent = t('descStandard');
+      document.getElementById('title-type-train').textContent = t('typeTrain');
+      document.getElementById('desc-type-train').textContent = t('descTrain');
+
+      document.getElementById('btn-add-wagon-2').textContent = t('addWagon');
+      document.getElementById('btn-add-wagon-1').textContent = t('addWagon1');
+      document.getElementById('train-controls-hint').textContent = t('trainControlsHint');
+
+      document.getElementById('stat-label-free').textContent = t('statFree');
+      document.getElementById('stat-label-occupied').textContent = t('statOccupied');
+      document.getElementById('stat-label-unknown').textContent = t('statUnknown');
+      document.getElementById('stat-label-mine').textContent = t('statMine');
+      document.getElementById('stat-label-total').textContent = t('statTotal');
+
+      document.getElementById('label-brush-mode').textContent = t('brushModeLabel');
+      document.getElementById('brush-mine').textContent = t('brushMine');
+      document.getElementById('brush-standing').textContent = t('brushStanding');
+      document.getElementById('brush-free').textContent = t('brushFree');
+      document.getElementById('brush-occupied').textContent = t('brushOccupied');
+      document.getElementById('brush-unknown').textContent = t('brushUnknown');
+      document.getElementById('brush-cycle').textContent = t('brushCycle');
+
+      document.getElementById('btn-fill-rest-occupied').textContent = t('fillRestOccupied');
+      document.getElementById('btn-all-unknown').textContent = t('allUnknown');
+      document.getElementById('btn-all-free').textContent = t('allFree');
+      document.getElementById('btn-clear-standing').textContent = t('clearStandingBtn');
+
+      document.getElementById('vehicle-schematic-subtitle').textContent = t('schematicSubtitle');
+
+      document.getElementById('history-heading').textContent = t('historyHeading');
+      document.getElementById('history-subheading').textContent = t('historySubheading');
+      document.getElementById('btn-history-save-current').textContent = t('historySaveCurrent');
+      document.getElementById('btn-history-clear').textContent = t('historyClear');
+
+      document.getElementById('legend-bar').innerHTML = `
+        <span class="inline-flex items-center gap-1.5 font-medium">
+          <span class="w-4 h-4 rounded-[0.45rem] bg-green-200 border-2 border-green-600 inline-block"></span>
+          ${escapeHtml(t('legendFree'))}
+        </span>
+        <span class="inline-flex items-center gap-1.5 font-medium">
+          <span class="w-4 h-4 rounded-[0.45rem] bg-red-200 border-2 border-red-600 inline-block"></span>
+          ${escapeHtml(t('legendOccupied'))}
+        </span>
+        <span class="inline-flex items-center gap-1.5 font-medium">
+          <span class="w-4 h-4 rounded-[0.45rem] bg-slate-200 border-2 border-slate-500 inline-block"></span>
+          ${escapeHtml(t('legendUnknown'))}
+        </span>
+        <span class="inline-flex items-center gap-1.5 font-medium">
+          <span class="w-4 h-4 rounded-[0.45rem] bg-blue-100 border-2 border-blue-700 ring-2 ring-amber-400 inline-block"></span>
+          ${escapeHtml(t('legendMine'))}
+        </span>
+        <span class="inline-flex items-center gap-1.5 font-semibold bg-sky-50 border border-sky-300 px-2.5 py-1 rounded-full text-sky-950">
+          <span class="w-4 h-4 rounded-[0.4rem] bg-sky-600 text-white text-[10px] font-black inline-flex items-center justify-center">♿</span>
+          <span>${escapeHtml(t('legendDisabled'))}</span>
+        </span>
+        <span class="inline-flex items-center gap-2 font-semibold bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-full text-slate-900">
+          <span class="w-4 h-4 rounded-full bg-orange-600 ring-2 ring-amber-300 inline-flex items-center justify-center text-[9px] text-white font-black">●</span>
+          <span>${escapeHtml(t('legendStanding'))}</span>
+          <span class="lowercase text-[10px] font-extrabold text-orange-800 bg-white px-1.5 py-0.5 rounded border border-orange-300">${escapeHtml(t('hereIAmLower'))}</span>
+        </span>
+      `;
+
+      const plBtn = document.getElementById('lang-btn-pl');
+      const deBtn = document.getElementById('lang-btn-de');
+      if (plBtn && deBtn) {
+        plBtn.className = appState.lang === 'pl'
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-sky-500 text-white shadow-xs transition cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold text-slate-300 hover:text-white transition cursor-pointer';
+        deBtn.className = appState.lang === 'de'
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-sky-500 text-white shadow-xs transition cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold text-slate-300 hover:text-white transition cursor-pointer';
+      }
+    }
+
+    function renderCrowdingTiles() {
+      const run = getActiveRun();
+      const container = document.getElementById('crowding-tiles');
+      const pill = document.getElementById('crowding-active-pill');
+      if (!run || !container) return;
+
+      const activeId = run.crowdingLevel || 'light';
+      const activeObj = getCrowdingById(activeId);
+      if (pill) {
+        pill.className = `px-3 py-1 rounded-full text-xs font-extrabold ${activeObj.pillClass}`;
+        pill.textContent = `${activeObj.icon} ${getCrowdingLabel(activeId)}`;
+      }
+
+      container.innerHTML = CROWDING_LEVELS.map((lvl) => {
+        const selected = lvl.id === activeId;
+        const title = appState.lang === 'de' ? lvl.deTitle : lvl.plTitle;
+        const sub = appState.lang === 'de' ? lvl.deSub : lvl.plSub;
+        return `
+          <button
+            type="button"
+            onclick="setCrowdingLevel('${lvl.id}')"
+            class="p-3 rounded-xl border-2 text-left transition flex flex-col justify-between gap-1 cursor-pointer ${selected ? lvl.cardSelected : lvl.cardIdle}"
+          >
+            <div class="flex items-center gap-1.5 font-extrabold text-xs sm:text-sm">
+              <span>${lvl.icon}</span>
+              <span>${escapeHtml(title)}</span>
+            </div>
+            <div class="text-[11px] leading-snug opacity-85">${escapeHtml(sub)}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderRunsTabs() {
+      const dayObj = ensureDateEntry(appState.selectedDate);
+      const container = document.getElementById('runs-tabs');
+      if (!container) return;
+
+      container.innerHTML = dayObj.runs.map((run, idx) => {
+        const isActive = run.id === dayObj.activeRunId;
+        const cls = isActive
+          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+          : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200';
+        const icon = run.vehicleType === 'train' ? '🚆' : run.vehicleType === 'standard' ? '🚐' : '🚌';
+        const lineText = run.line || `${t('defaultRunLinePrefix')} ${idx + 1}`;
+        const timeText = run.time ? ` • ${run.time}` : '';
+        return `
+          <button
+            type="button"
+            onclick="selectRun('${run.id}')"
+            class="shrink-0 px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold transition flex items-center gap-1.5 cursor-pointer ${cls}"
+          >
+            <span>${icon}</span>
+            <span>${escapeHtml(lineText)}${escapeHtml(timeText)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderRunFormFields() {
+      const run = getActiveRun();
+      if (!run) return;
+      document.getElementById('plan-date').value = appState.selectedDate;
+      document.getElementById('run-line').value = run.line || '';
+      document.getElementById('run-time').value = run.time || '';
+      document.getElementById('run-direction').value = run.direction || '';
+      document.getElementById('run-note').value = run.note || '';
+    }
+
+    function renderVehicleSelector() {
+      const run = getActiveRun();
+      if (!run) return;
+
+      ['articulated', 'standard', 'train'].forEach((type) => {
+        const btn = document.getElementById(`type-${type}`);
+        if (!btn) return;
+        const selected = run.vehicleType === type;
+        btn.className = selected
+          ? 'px-4 py-3 rounded-xl border-2 border-sky-600 bg-sky-50 text-sky-950 text-left transition flex items-center gap-3 shadow-xs cursor-pointer'
+          : 'px-4 py-3 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white text-slate-700 text-left transition flex items-center gap-3 cursor-pointer';
+      });
+
+      const trainControls = document.getElementById('train-controls');
+      const wagonCountLabel = document.getElementById('wagon-count-label');
+      if (run.vehicleType === 'train') {
+        trainControls.classList.remove('hidden');
+        const count = (run.layouts.train?.wagons || []).length;
+        wagonCountLabel.textContent = `${t('wagonsCountPrefix')}${count}${t('wagonsCountSuffix')}`;
+      } else {
+        trainControls.classList.add('hidden');
+      }
+    }
+
+    function renderBrushButtons() {
+      ['mine', 'standing', 'free', 'occupied', 'unknown', 'cycle'].forEach((mode) => {
+        const btn = document.getElementById(`brush-${mode}`);
+        if (!btn) return;
+        const active = appState.brushMode === mode;
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-sky-600 bg-sky-600 text-white shadow-xs transition cursor-pointer'
+          : 'px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer';
+      });
+    }
+
+    function renderStats() {
+      const run = getActiveRun();
+      const s = getOccupancySummary(run);
+      const mineList = getMySeatsMeta(run);
+      const standingList = getActiveStandingSpotsMeta(run);
+
+      document.getElementById('stat-free').textContent = String(s.free);
+      document.getElementById('stat-occupied').textContent = String(s.occupied);
+      document.getElementById('stat-unknown').textContent = String(s.unknown);
+      document.getElementById('stat-total').textContent = String(s.total);
+
+      const mineParts = [];
+      if (mineList.length > 0) mineParts.push(mineList.map((m) => `#${m.seat.label}`).join(', '));
+      if (standingList.length > 0) mineParts.push(`🧍 ${standingList.length}x (${t('hereIAmLower')})`);
+      document.getElementById('stat-mine').textContent = mineParts.length > 0 ? mineParts.join(' • ') : '—';
+
+      const pill = document.getElementById('where-seat-pill');
+      if (pill) pill.textContent = String(mineList.length + standingList.length);
+    }
+
+    function renderSeatTile(seat) {
+      const run = getActiveRun();
+      const mine = isSeatMine(run, seat);
+      const isDisabled = isDisabledPrioritySeat(seat);
+      const statusClass =
+        seat.status === 'occupied'
+          ? 'seat-occupied'
+          : seat.status === 'unknown'
+          ? 'seat-unknown'
+          : 'seat-free';
+      const mineClass = mine ? 'seat-mine' : '';
+      const disabledClass = isDisabled && !mine ? 'seat-disabled-priority' : '';
+      const manualClass = seat.userMarked ? 'seat-manual' : '';
+      const titleHint = isDisabled ? ` title="${escapeHtml(t('disabledSeatTag'))}"` : '';
+
+      const disabledBadge = isDisabled
+        ? `<span class="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-sky-600 text-white border border-white text-[9px] font-black flex items-center justify-center shadow-xs leading-none">♿</span>`
+        : '';
+
+      return `
+        <button
+          type="button"
+          onclick="handleSeatClick('${seat.id}')"${titleHint}
+          class="seat-tile ${statusClass} ${mineClass} ${disabledClass} ${manualClass} border-2 flex flex-col items-center justify-center font-extrabold text-[10.5px] sm:text-xs cursor-pointer shrink-0"
+        >
+          ${disabledBadge}
+          ${mine ? '<span class="text-[8px] leading-none mb-0.5">⭐</span>' : ''}
+          <span class="leading-none">${escapeHtml(seat.label)}</span>
+        </button>
+      `;
+    }
+
+    function renderInteriorRow(row, aisleText = '', standingSpotId = null) {
+      const run = getActiveRun();
+      const leftHtml = (row.left || []).map(renderSeatTile).join('');
+      const rightHtml = (row.right || []).map(renderSeatTile).join('');
+      const isStanding = standingSpotId && isStandingSpotActive(run, standingSpotId);
+      const clickAttr = standingSpotId ? `onclick="toggleStandingSpot('${standingSpotId}')"` : '';
+      const activeClass = isStanding ? 'standing-zone-active' : '';
+      const titleText = standingSpotId ? `${t('standingZoneHint')} (${aisleText})` : aisleText;
+
+      const centerContent = isStanding
+        ? `
+          <div class="flex flex-col items-center justify-center leading-none py-0.5 px-0.5">
+            <span class="standing-dot-pulse w-3.5 h-3.5 rounded-full bg-orange-600 border-2 border-white text-white flex items-center justify-center text-[9px] shadow">
+              🧍
+            </span>
+            <span class="lowercase text-[8px] font-black tracking-tight text-orange-950 mt-0.5 whitespace-nowrap">
+              ${escapeHtml(t('hereIAmLower'))}
+            </span>
+          </div>
+        `
+        : `<span>${escapeHtml(aisleText || t('aisle'))}</span>`;
+
+      return `
+        <div class="flex items-center justify-between gap-1 sm:gap-1.5 py-0.5">
+          <div class="flex items-center gap-1 shrink-0">${leftHtml}</div>
+          <div
+            ${clickAttr}
+            role="button"
+            tabindex="0"
+            title="${escapeHtml(titleText)}"
+            class="aisle-lane standing-zone ${activeClass} flex-1 min-w-[28px] sm:min-w-[52px] h-9 sm:h-10 rounded-xl flex items-center justify-center text-[10px] font-bold uppercase tracking-wider text-slate-500"
+          >
+            ${centerContent}
+          </div>
+          <div class="flex items-center gap-1 shrink-0">${rightHtml}</div>
+        </div>
+      `;
+    }
+
+    /* Zwykły autobus 12m — tylko 2 drzwi (Drzwi 1 Przód + Drzwi 2 Środek), bez 3. drzwi */
+    function renderStandardBusSchematic(run) {
+      const layout = run.layouts.standard;
+      const bayActive = isStandingSpotActive(run, 'std-bay-door2');
+      const rowsHtml = (layout?.rows || [])
+        .map((row, idx) => {
+          const spotId = `std-aisle-r${row.rowNumber}`;
+          if (idx === 3) {
+            return `
+              ${renderInteriorRow(row, `${row.rowNumber}`, spotId)}
+              <div
+                onclick="toggleStandingSpot('std-bay-door2')"
+                role="button"
+                tabindex="0"
+                title="${escapeHtml(t('standingZoneHint'))}"
+                class="pram-wheelchair-bay standing-zone ${bayActive ? 'standing-zone-active' : ''} rounded-xl px-2 py-1 my-1 flex items-center justify-between gap-1.5 text-[10px] font-bold text-slate-700"
+              >
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="truncate">${escapeHtml(t('pramWheelchair'))}</span>
+                  ${bayActive ? `
+                    <span class="inline-flex items-center gap-1 bg-white/95 border border-orange-400 px-1.5 py-0.5 rounded-full shadow-xs shrink-0">
+                      <span class="standing-dot-pulse w-3 h-3 rounded-full bg-orange-600 text-white text-[8px] inline-flex items-center justify-center">🧍</span>
+                      <span class="lowercase text-[9px] font-black text-orange-950">${escapeHtml(t('hereIAmLower'))}</span>
+                    </span>
+                  ` : ''}
+                </div>
+                <span class="door-bay px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold shrink-0">
+                  ${escapeHtml(t('door2Mid'))}
+                </span>
+              </div>
+            `;
+          }
+          return renderInteriorRow(row, `${row.rowNumber}`, spotId);
+        })
+        .join('');
+
+      const backBenchHtml = (layout?.backBench || []).map(renderSeatTile).join('');
+
+      return `
+        <div class="vehicle-outer-shell w-full max-w-[360px] sm:max-w-[390px] mx-auto rounded-[1.85rem] p-2 sm:p-2.5">
+          <div class="bg-slate-950 text-white rounded-t-[1.4rem] rounded-b-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-1 border-b-2 border-sky-500/50 mb-1.5">
+            <div class="flex items-center gap-1">
+              <span class="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9.5px] font-black uppercase">
+                🧑‍✈️ ${escapeHtml(t('driverCab'))}
+              </span>
+              <span class="text-[9.5px] font-semibold text-sky-200 bg-sky-950/80 border border-sky-700/60 px-1.5 py-0.5 rounded-md">
+                ${escapeHtml(t('windshield'))}
+              </span>
+              <span class="text-[11px] font-bold text-slate-200">${escapeHtml(run.line || '12m')}</span>
+            </div>
+            <span class="door-bay px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold">
+              ${escapeHtml(t('door1In'))}
+            </span>
+          </div>
+
+          <div class="cabin-floor rounded-2xl p-2 space-y-1">
+            <div class="flex items-center justify-between text-[9.5px] font-extrabold uppercase tracking-wider text-slate-600 pb-1 border-b border-slate-200">
+              <span>${escapeHtml(t('frontSection'))} (12m)</span>
+              <span class="truncate ml-2">${escapeHtml(run.direction || t('defaultDirection'))}</span>
+            </div>
+            <div class="space-y-0.5">${rowsHtml}</div>
+            <div class="pt-1.5 mt-1 border-t-2 border-dashed border-slate-300 bg-white/80 rounded-xl p-1.5">
+              <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-600 text-center mb-1">
+                ${escapeHtml(t('backBench'))}
+              </div>
+              <div class="flex items-center justify-center flex-wrap gap-1">${backBenchHtml}</div>
+            </div>
+          </div>
+
+          <div class="text-center text-[9.5px] font-extrabold uppercase tracking-widest text-slate-400 pt-1">
+            ${escapeHtml(t('rear'))}
+          </div>
+        </div>
+      `;
+    }
+
+    /* Przegubowiec 18m — Drzwi 3 po prawej stronie między rzędem 8 a rzędem 9 */
+    function renderArticulatedBusSchematic(run) {
+      const layout = run.layouts.articulated;
+      const bayActive = isStandingSpotActive(run, 'art-bay-door2');
+      const bellowsActive = isStandingSpotActive(run, 'art-bellows-center');
+
+      const frontRowsHtml = (layout?.frontRows || [])
+        .map((row, idx) => {
+          const spotId = `art-front-aisle-r${row.rowNumber}`;
+          if (idx === 3) {
+            return `
+              ${renderInteriorRow(row, `${row.rowNumber}`, spotId)}
+              <div
+                onclick="toggleStandingSpot('art-bay-door2')"
+                role="button"
+                tabindex="0"
+                title="${escapeHtml(t('standingZoneHint'))}"
+                class="pram-wheelchair-bay standing-zone ${bayActive ? 'standing-zone-active' : ''} rounded-xl px-2 py-1 my-1 flex items-center justify-between gap-1.5 text-[10px] font-bold text-slate-700"
+              >
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="truncate">${escapeHtml(t('pramWheelchair'))}</span>
+                  ${bayActive ? `
+                    <span class="inline-flex items-center gap-1 bg-white/95 border border-orange-400 px-1.5 py-0.5 rounded-full shadow-xs shrink-0">
+                      <span class="standing-dot-pulse w-3 h-3 rounded-full bg-orange-600 text-white text-[8px] inline-flex items-center justify-center">🧍</span>
+                      <span class="lowercase text-[9px] font-black text-orange-950">${escapeHtml(t('hereIAmLower'))}</span>
+                    </span>
+                  ` : ''}
+                </div>
+                <span class="door-bay px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold shrink-0">
+                  ${escapeHtml(t('door2Mid'))}
+                </span>
+              </div>
+            `;
+          }
+          return renderInteriorRow(row, `${row.rowNumber}`, spotId);
+        })
+        .join('');
+
+      const rearRowsHtml = (layout?.rearRows || [])
+        .map((row, idx) => {
+          const spotId = `art-rear-aisle-r${row.rowNumber}`;
+          if (idx === 1) {
+            return `
+              ${renderInteriorRow(row, `${row.rowNumber}`, spotId)}
+              <div class="flex items-center justify-end py-0.5">
+                <span class="door-bay px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold">
+                  ${escapeHtml(t('door3Rear'))}
+                </span>
+              </div>
+            `;
+          }
+          return renderInteriorRow(row, `${row.rowNumber}`, spotId);
+        })
+        .join('');
+
+      const backBenchHtml = (layout?.backBench || []).map(renderSeatTile).join('');
+
+      return `
+        <div class="vehicle-outer-shell w-full max-w-[370px] sm:max-w-[400px] mx-auto rounded-[1.85rem] p-2 sm:p-2.5 space-y-1.5">
+          <div class="bg-slate-950 text-white rounded-t-[1.4rem] rounded-b-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-1 border-b-2 border-sky-500/50">
+            <div class="flex items-center gap-1">
+              <span class="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9.5px] font-black uppercase">
+                🧑‍✈️ ${escapeHtml(t('driverCab'))}
+              </span>
+              <span class="text-[9.5px] font-semibold text-sky-200 bg-sky-950/80 border border-sky-700/60 px-1.5 py-0.5 rounded-md">
+                ${escapeHtml(t('windshield'))}
+              </span>
+              <span class="text-[11px] font-bold text-slate-200">${escapeHtml(run.line || '18m')}</span>
+            </div>
+            <span class="door-bay px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold">
+              ${escapeHtml(t('door1In'))}
+            </span>
+          </div>
+
+          <div class="cabin-floor rounded-2xl p-2 space-y-0.5">
+            <div class="flex items-center justify-between text-[9.5px] font-extrabold uppercase tracking-wider text-slate-600 pb-1 mb-0.5 border-b border-slate-200">
+              <span>${escapeHtml(t('frontSection'))} (18m)</span>
+              <span class="truncate ml-2">${escapeHtml(run.direction || t('defaultDirection'))}</span>
+            </div>
+            ${frontRowsHtml}
+          </div>
+
+          <div
+            onclick="toggleStandingSpot('art-bellows-center')"
+            role="button"
+            tabindex="0"
+            title="${escapeHtml(t('standingZoneHint'))}"
+            class="accordion-bellows standing-zone ${bellowsActive ? 'standing-zone-active' : ''} rounded-xl py-1.5 px-2.5 flex flex-wrap items-center justify-center gap-1.5"
+          >
+            <span class="bg-slate-950 text-amber-300 text-[9.5px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border border-amber-400/50 shadow">
+              ${escapeHtml(t('accordionLabel'))}
+            </span>
+            ${bellowsActive ? `
+              <span class="inline-flex items-center gap-1 bg-white border-2 border-orange-500 px-2 py-0.5 rounded-full shadow">
+                <span class="standing-dot-pulse w-3.5 h-3.5 rounded-full bg-orange-600 text-white text-[9px] inline-flex items-center justify-center">🧍</span>
+                <span class="lowercase text-[9.5px] font-black text-orange-950">${escapeHtml(t('hereIAmLower'))}</span>
+              </span>
+            ` : ''}
+          </div>
+
+          <div class="cabin-floor rounded-2xl p-2 space-y-1">
+            <div class="flex items-center justify-between text-[9.5px] font-extrabold uppercase tracking-wider text-slate-600 pb-1 border-b border-slate-200">
+              <span>${escapeHtml(t('rearSection'))}</span>
+              <span>18m</span>
+            </div>
+            <div class="space-y-0.5">${rearRowsHtml}</div>
+            <div class="pt-1.5 mt-1 border-t-2 border-dashed border-slate-300 bg-white/80 rounded-xl p-1.5">
+              <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-600 text-center mb-1">
+                ${escapeHtml(t('backBench'))}
+              </div>
+              <div class="flex items-center justify-center flex-wrap gap-1">${backBenchHtml}</div>
+            </div>
+          </div>
+
+          <div class="text-center text-[9.5px] font-extrabold uppercase tracking-widest text-slate-400">
+            ${escapeHtml(t('rear'))}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTrainSchematic(run) {
+      const wagons = run.layouts?.train?.wagons || [];
+      const wagonsHtml = wagons.map((wagon, idx) => {
+        const wNum = idx + 1;
+        const isFirst = wagon.seatClass === '1';
+        const classBadge = isFirst
+          ? `<span class="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-amber-400 text-slate-950">${escapeHtml(t('class1Badge'))}</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-sky-500 text-white">${escapeHtml(t('class2Badge'))}</span>`;
+
+        const rowsHtml = (wagon.rows || [])
+          .map((row, rIdx) => {
+            const spotId = `car-${wNum}-aisle-${row.rowNumber}`;
+            const rowEl = renderInteriorRow(row, `${row.rowNumber}`, spotId);
+            if (rIdx === 3) {
+              return `
+                ${rowEl}
+                <div class="train-table-surface rounded-lg py-0.5 px-2 my-1 text-center text-[9px] font-black uppercase tracking-widest text-slate-800">
+                  ${escapeHtml(t('trainTable'))}
+                </div>
+              `;
+            }
+            return rowEl;
+          })
+          .join('');
+
+        const cabBanner = idx === 0
+          ? `<div class="bg-amber-400 text-slate-950 text-[9px] font-black uppercase tracking-wider py-0.5 px-2 text-center rounded-t-xl mb-1">
+               🚆 ${escapeHtml(t('trainCab'))} • ${escapeHtml(t('windshield'))}
+             </div>`
+          : '';
+
+        return `
+          <div class="vehicle-outer-shell w-60 sm:w-64 shrink-0 rounded-3xl p-2 flex flex-col">
+            ${cabBanner}
+            <div class="bg-slate-950 text-white rounded-t-2xl px-2.5 py-2 flex items-center justify-between gap-1 border-b border-slate-800">
+              <div>
+                <div class="text-[10.5px] font-black uppercase tracking-wider text-sky-300">
+                  ${escapeHtml(t('wagonLabel'))} #${wNum}
+                </div>
+                <div class="mt-0.5">${classBadge}</div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  onclick="toggleWagonClass('${wagon.id}')"
+                  class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[9.5px] font-bold text-white transition cursor-pointer"
+                >
+                  ${escapeHtml(isFirst ? t('switchToClass2') : t('switchToClass1'))}
+                </button>
+                <button
+                  type="button"
+                  onclick="removeWagon('${wagon.id}')"
+                  title="${escapeHtml(t('removeWagonTitle'))}"
+                  class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-[9.5px] font-bold text-white transition cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div class="door-bay text-[9px] font-extrabold uppercase tracking-wider py-1 px-2 text-center">
+              ← ${escapeHtml(t('vestibuleDoors'))} →
+            </div>
+
+            <div class="cabin-floor p-1.5 sm:p-2 space-y-0.5 flex-1">${rowsHtml}</div>
+
+            <div class="bg-slate-950 text-slate-200 rounded-b-2xl text-[9px] font-extrabold uppercase tracking-widest text-center py-1.5 border-t border-slate-800">
+              ${escapeHtml(t('gangway'))}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">
+            <span>🚆 ${escapeHtml(run.line || t('typeTrain'))} • ${escapeHtml(run.direction || t('defaultDirection'))}</span>
+            <span class="text-slate-300">${escapeHtml(t('trainScrollHint'))} →</span>
+          </div>
+          <div class="flex items-stretch gap-3 overflow-x-auto custom-scroll pb-2 pt-0.5">${wagonsHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderVehicleCanvas() {
+      const run = getActiveRun();
+      const canvas = document.getElementById('vehicle-canvas');
+      const titleEl = document.getElementById('vehicle-schematic-title');
+      const badgeEl = document.getElementById('vehicle-badge');
+      if (!run || !canvas) return;
+
+      titleEl.textContent = `${getVehicleTypeName(run.vehicleType)} — ${run.line || t('defaultRunLinePrefix')}`;
+      badgeEl.textContent = getVehicleTypeName(run.vehicleType);
+
+      if (run.vehicleType === 'standard') canvas.innerHTML = renderStandardBusSchematic(run);
+      else if (run.vehicleType === 'train') canvas.innerHTML = renderTrainSchematic(run);
+      else canvas.innerHTML = renderArticulatedBusSchematic(run);
+    }
+
+    function renderWhereView() {
+      const container = document.getElementById('where-content');
+      const run = getActiveRun();
+      if (!container || !run) return;
+
+      const mineList = getMySeatsMeta(run);
+      const standingList = getActiveStandingSpotsMeta(run);
+      const allItems = getActiveSeatsWithMeta(run);
+      const lineDisplay = run.line || t('defaultRunLinePrefix');
+      const crowdObj = getCrowdingById(run.crowdingLevel);
+
+      const freeNeighborLabels = (targetMeta) => {
+        return allItems
+          .filter((it) => {
+            if (it.seat.id === targetMeta.seat.id) return false;
+            if (it.seat.status !== 'free') return false;
+            if (targetMeta.wagonNumber && it.wagonNumber !== targetMeta.wagonNumber) return false;
+            if (targetMeta.rowNumber && it.rowNumber !== targetMeta.rowNumber) return false;
+            return true;
+          })
+          .map((it) => `#${it.seat.label}`);
+      };
+
+      const quickSelectHtml = `
+        <div class="border-t border-slate-200 pt-4 space-y-2.5">
+          <label for="quick-seat-select" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+            ${escapeHtml(t('whereQuickSelectLabel'))}
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <select
+              id="quick-seat-select"
+              class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50"
+            >
+              <option value="">${escapeHtml(t('whereSelectPlaceholder'))}</option>
+              ${allItems.map((it) => `
+                <option value="${it.seat.id}">
+                  #${escapeHtml(it.seat.label)} — ${escapeHtml(it.sectionLabel)} (${escapeHtml(getSideHintText(it.seat.sideHint))})
+                </option>
+              `).join('')}
+            </select>
+            <button
+              type="button"
+              onclick="const v = document.getElementById('quick-seat-select').value; if (v) toggleMySeat(v, true);"
+              class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition cursor-pointer"
+            >
+              ${escapeHtml(t('whereAddSeatBtn'))}
+            </button>
+          </div>
+        </div>
+      `;
+
+      if (mineList.length === 0 && standingList.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 space-y-4">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-sky-100 text-sky-700 text-3xl">📍</div>
+            <div class="space-y-1.5">
+              <h2 class="text-2xl font-extrabold text-slate-900">${escapeHtml(t('whereNoSeatTitle'))}</h2>
+              <p class="text-sm text-slate-600 max-w-xl mx-auto">${escapeHtml(t('whereNoSeatDesc'))}</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onclick="setBrushMode('mine'); switchView('planner');"
+                class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold transition cursor-pointer"
+              >
+                ${escapeHtml(t('wherePickOnMap'))}
+              </button>
+              <button
+                type="button"
+                onclick="setBrushMode('standing'); switchView('planner');"
+                class="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold transition cursor-pointer"
+              >
+                ${escapeHtml(t('brushStanding'))}
+              </button>
+              <button
+                type="button"
+                onclick="copyWhereAmIToClipboard()"
+                class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold transition cursor-pointer"
+              >
+                ${escapeHtml(t('whereCopyInfo'))}
+              </button>
+            </div>
+          </div>
+          ${quickSelectHtml}
+        `;
+        return;
+      }
+
+      const cardsHtml = mineList.map((m) => {
+        const freeNear = freeNeighborLabels(m);
+        return `
+          <div class="rounded-2xl border-2 border-blue-200 bg-gradient-to-br from-blue-50/70 to-amber-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl bg-blue-700 text-white flex flex-col items-center justify-center font-black shadow-sm shrink-0">
+                <span class="text-[10px] uppercase tracking-wider text-blue-200">#</span>
+                <span class="text-2xl leading-none">${escapeHtml(m.seat.label)}</span>
+              </div>
+              <div class="space-y-1">
+                <div class="text-sm font-extrabold text-slate-900">
+                  ${escapeHtml(t('whereSectionLabel'))}: ${escapeHtml(m.sectionLabel)}
+                </div>
+                <div class="text-xs text-slate-700">
+                  ${escapeHtml(t('wherePositionLabel'))}: <strong>${escapeHtml(m.positionHint)}</strong>${m.rowNumber ? ` • ${escapeHtml(t('whereRowLabel'))}: <strong>${m.rowNumber}</strong>` : ''}
+                </div>
+                <div class="text-xs font-semibold text-emerald-800">
+                  🟢 ${escapeHtml(t('whereFreeNeighbors'))}: ${freeNear.length > 0 ? escapeHtml(freeNear.join(', ')) : escapeHtml(t('pdfNone'))}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onclick="toggleMySeat('${m.seat.id}', false)"
+              class="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold transition shrink-0 cursor-pointer"
+            >
+              ${escapeHtml(t('whereRemoveSeatBtn'))}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      const standingCardsHtml = standingList.map((st) => `
+        <div class="rounded-2xl border-2 border-orange-300 bg-gradient-to-br from-amber-50 to-orange-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-orange-600 text-white flex flex-col items-center justify-center font-black shadow-sm shrink-0">
+              <span class="text-2xl leading-none">🧍</span>
+              <span class="lowercase text-[9px] font-extrabold tracking-tight text-amber-100 mt-1">${escapeHtml(t('hereIAmLower'))}</span>
+            </div>
+            <div class="space-y-1">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-100 text-orange-900 border border-orange-300">
+                ${escapeHtml(t('whereStandingBadge'))}
+              </span>
+              <div class="text-sm sm:text-base font-extrabold text-slate-900">
+                ${escapeHtml(st.label)}
+              </div>
+              <div class="lowercase text-xs font-bold text-orange-800">
+                ● ${escapeHtml(t('hereIAmLower'))}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onclick="toggleStandingSpot('${st.id}')"
+            class="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold transition shrink-0 cursor-pointer"
+          >
+            ${escapeHtml(t('whereRemoveStandingBtn'))}
+          </button>
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
+          <div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-blue-100 text-blue-900">
+              ${escapeHtml(t('whereBadge'))} (${mineList.length + standingList.length})
+            </span>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">
+              ${escapeHtml(t('whereHeadingPrefix'))} — ${escapeHtml(lineDisplay)}
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              ${escapeHtml(getVehicleTypeName(run.vehicleType))} • ${escapeHtml(appState.selectedDate)}${run.time ? ` • ${escapeHtml(run.time)}` : ''} • <span class="font-bold text-slate-700">${crowdObj.icon} ${escapeHtml(getCrowdingLabel(run.crowdingLevel))}</span>
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onclick="copyWhereAmIToClipboard()"
+              class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow-xs transition cursor-pointer"
+            >
+              ${escapeHtml(t('whereCopyInfo'))}
+            </button>
+            <button
+              type="button"
+              onclick="switchView('planner')"
+              class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold transition cursor-pointer"
+            >
+              ${escapeHtml(t('whereChangeBtn'))}
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          ${standingCardsHtml}
+          ${cardsHtml}
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs sm:text-sm text-slate-700 font-medium">
+          ${escapeHtml(buildWhereAmIText(run))}
+        </div>
+
+        ${quickSelectHtml}
+
+        <div class="flex flex-wrap justify-end gap-2">
+          ${standingList.length > 0 ? `
+            <button
+              type="button"
+              onclick="clearAllStandingSpots()"
+              class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs sm:text-sm font-bold transition cursor-pointer"
+            >
+              ${escapeHtml(t('whereClearAllStandingBtn'))}
+            </button>
+          ` : ''}
+          ${mineList.length > 0 ? `
+            <button
+              type="button"
+              onclick="clearAllMySeats()"
+              class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold transition cursor-pointer"
+            >
+              ${escapeHtml(t('whereClearAllMineBtn'))}
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function updateHistoryBadge() {
+      const badge = document.getElementById('history-count-badge');
+      if (badge) badge.textContent = String(appState.history.length);
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('history-list');
+      if (!container) return;
+
+      if (appState.history.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full text-center py-12 px-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50">
+            <div class="text-4xl mb-2">📭</div>
+            <h3 class="text-base font-bold text-slate-800">${escapeHtml(t('historyEmptyTitle'))}</h3>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">${escapeHtml(t('historyEmptyDesc'))}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = appState.history.map((item) => {
+        const icon = item.vehicleType === 'train' ? '🚆' : item.vehicleType === 'standard' ? '🚐' : '🚌';
+        const crowdObj = getCrowdingById(item.crowdingLevel);
+        return `
+          <article class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 flex flex-col justify-between gap-4">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-sky-700">
+                    ${icon} ${escapeHtml(getVehicleTypeName(item.vehicleType))}
+                  </span>
+                  <h3 class="text-base font-bold text-slate-900 mt-0.5">
+                    ${escapeHtml(item.line)} ${item.time ? `<span class="text-slate-500 font-semibold">• ${escapeHtml(item.time)}</span>` : ''}
+                  </h3>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-500 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                  ${escapeHtml(item.date)}
+                </span>
+              </div>
+
+              <div class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${crowdObj.pillClass}">
+                ${crowdObj.icon} ${escapeHtml(getCrowdingLabel(item.crowdingLevel))}
+              </div>
+
+              ${item.direction ? `<p class="text-xs font-medium text-slate-700">${escapeHtml(item.direction)}</p>` : ''}
+              ${item.wagonsInfo ? `<p class="text-xs text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 font-medium">${escapeHtml(item.wagonsInfo)}</p>` : ''}
+              ${item.note ? `<p class="text-xs text-slate-600 italic">„${escapeHtml(item.note)}”</p>` : ''}
+
+              <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+                <div class="bg-emerald-100/80 text-emerald-900 rounded-xl py-1.5 px-2">
+                  <div class="text-[10px] font-bold uppercase">${escapeHtml(t('statFree'))}</div>
+                  <div class="text-sm font-extrabold">${item.summary.free}</div>
+                </div>
+                <div class="bg-rose-100/80 text-rose-900 rounded-xl py-1.5 px-2">
+                  <div class="text-[10px] font-bold uppercase">${escapeHtml(t('statOccupied'))}</div>
+                  <div class="text-sm font-extrabold">${item.summary.occupied}</div>
+                </div>
+                <div class="bg-slate-200/80 text-slate-800 rounded-xl py-1.5 px-2">
+                  <div class="text-[10px] font-bold uppercase">${escapeHtml(t('statUnknown'))}</div>
+                  <div class="text-sm font-extrabold">${item.summary.unknown}</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+              <span class="text-[11px] text-slate-400">${escapeHtml(item.savedAt)}</span>
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick="loadHistoryItem('${item.id}')"
+                  class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  ${escapeHtml(t('historyLoadBtn'))}
+                </button>
+                <button
+                  type="button"
+                  onclick="deleteHistoryItem('${item.id}')"
+                  class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer"
+                >
+                  ${escapeHtml(t('historyDeleteBtn'))}
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Generator kolorowych plików PDF 1.4 w czystym JavaScript
+     * Obsługuje WinAnsiEncoding (w tym niemieckie ä, ö, ü, ß) i precyzyjne rysowanie schematu.
+     */
+    function toWinAnsiSafe(str) {
+      const charMap = {
+        'ą': 'a', 'ć': 'c', 'ę': 'e', 'ł': 'l', 'ń': 'n', 'ó': 'o', 'ś': 's', 'ź': 'z', 'ż': 'z',
+        'Ą': 'A', 'Ć': 'C', 'Ę': 'E', 'Ł': 'L', 'Ń': 'N', 'Ó': 'O', 'Ś': 'S', 'Ź': 'Z', 'Ż': 'Z',
+        '—': '-', '–': '-', '•': '*', '→': '->', '←': '<-', '⇄': '<->', '„': '"', '”': '"', '’': "'",
+      };
+      return String(str ?? '')
+        .replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ—–•→←⇄„”’]/g, (ch) => charMap[ch] || '-')
+        .replace(/[^\x20-\x7E\xA0-\xFF]/g, '-');
+    }
+
+    function escapePdfStr(str) {
+      return toWinAnsiSafe(str)
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+    }
+
+    function encodeWinAnsiBytes(str) {
+      const out = new Uint8Array(str.length);
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        out[i] = code <= 255 ? code : 45;
+      }
+      return out;
+    }
+
+    function rgbNorm(rgb) {
+      return `${(rgb[0] / 255).toFixed(3)} ${(rgb[1] / 255).toFixed(3)} ${(rgb[2] / 255).toFixed(3)}`;
+    }
+
+    function pdfFillRect(ops, x, y, w, h, fillRgb, strokeRgb = null, lineW = 1) {
+      ops.push(`${rgbNorm(fillRgb)} rg`);
+      if (strokeRgb) {
+        ops.push(`${rgbNorm(strokeRgb)} RG`);
+        ops.push(`${lineW} w`);
+        ops.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re B`);
+      } else {
+        ops.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
+      }
+    }
+
+    function pdfFillRoundRect(ops, x, y, w, h, r, fillRgb, strokeRgb = null, lineW = 1, dashed = false) {
+      const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+      if (dashed) ops.push('[3 2] 0 d');
+      if (rad <= 0.1) {
+        pdfFillRect(ops, x, y, w, h, fillRgb, strokeRgb, lineW);
+        if (dashed) ops.push('[] 0 d');
+        return;
+      }
+      const k = 0.5522847498 * rad;
+      ops.push(`${rgbNorm(fillRgb)} rg`);
+      if (strokeRgb) {
+        ops.push(`${rgbNorm(strokeRgb)} RG`);
+        ops.push(`${lineW} w`);
+      }
+      ops.push(`${(x + rad).toFixed(2)} ${y.toFixed(2)} m`);
+      ops.push(`${(x + w - rad).toFixed(2)} ${y.toFixed(2)} l`);
+      ops.push(`${(x + w - rad + k).toFixed(2)} ${y.toFixed(2)} ${(x + w).toFixed(2)} ${(y + rad - k).toFixed(2)} ${(x + w).toFixed(2)} ${(y + rad).toFixed(2)} c`);
+      ops.push(`${(x + w).toFixed(2)} ${(y + h - rad).toFixed(2)} l`);
+      ops.push(`${(x + w).toFixed(2)} ${(y + h - rad + k).toFixed(2)} ${(x + w - rad + k).toFixed(2)} ${(y + h).toFixed(2)} ${(x + w - rad).toFixed(2)} ${(y + h).toFixed(2)} c`);
+      ops.push(`${(x + rad).toFixed(2)} ${(y + h).toFixed(2)} l`);
+      ops.push(`${(x + rad - k).toFixed(2)} ${(y + h).toFixed(2)} ${x.toFixed(2)} ${(y + h - rad + k).toFixed(2)} ${x.toFixed(2)} ${(y + h - rad).toFixed(2)} c`);
+      ops.push(`${x.toFixed(2)} ${(y + rad).toFixed(2)} l`);
+      ops.push(`${x.toFixed(2)} ${(y + rad - k).toFixed(2)} ${(x + rad - k).toFixed(2)} ${y.toFixed(2)} ${(x + rad).toFixed(2)} ${y.toFixed(2)} c`);
+      ops.push(strokeRgb ? 'B' : 'f');
+      if (dashed) ops.push('[] 0 d');
+    }
+
+    function pdfTextAt(ops, x, y, text, fontKey = 'F1', size = 9, colorRgb = [15, 23, 42]) {
+      ops.push('BT');
+      ops.push(`/${fontKey} ${size} Tf`);
+      ops.push(`${rgbNorm(colorRgb)} rg`);
+      ops.push(`${x.toFixed(2)} ${y.toFixed(2)} Td`);
+      ops.push(`(${escapePdfStr(text)}) Tj`);
+      ops.push('ET');
+    }
+
+    function pdfTextCentered(ops, cx, y, text, fontKey = 'F1', size = 9, colorRgb = [15, 23, 42]) {
+      const clean = toWinAnsiSafe(text);
+      const approxWidth = clean.length * size * 0.51;
+      pdfTextAt(ops, cx - approxWidth / 2, y, clean, fontKey, size, colorRgb);
+    }
+
+    function pdfFillCircle(ops, cx, cy, r, fillRgb, strokeRgb = null, lineW = 1) {
+      const k = 0.5522847498 * r;
+      ops.push(`${rgbNorm(fillRgb)} rg`);
+      if (strokeRgb) {
+        ops.push(`${rgbNorm(strokeRgb)} RG`);
+        ops.push(`${lineW} w`);
+      }
+      ops.push(`${(cx + r).toFixed(2)} ${cy.toFixed(2)} m`);
+      ops.push(`${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${(cx + k).toFixed(2)} ${(cy + r).toFixed(2)} ${cx.toFixed(2)} ${(cy + r).toFixed(2)} c`);
+      ops.push(`${(cx - k).toFixed(2)} ${(cy + r).toFixed(2)} ${(cx - r).toFixed(2)} ${(cy + k).toFixed(2)} ${(cx - r).toFixed(2)} ${cy.toFixed(2)} c`);
+      ops.push(`${(cx - r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx - k).toFixed(2)} ${(cy - r).toFixed(2)} ${cx.toFixed(2)} ${(cy - r).toFixed(2)} c`);
+      ops.push(`${(cx + k).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c`);
+      ops.push(strokeRgb ? 'B' : 'f');
+    }
+
+    /* Rysuje czytelny, wektorowy piktogram osoby na wózku inwalidzkim na niebieskim tle */
+    function pdfDrawWheelchairBadge(ops, cx, cy, radius = 4.6) {
+      pdfFillCircle(ops, cx, cy, radius, [2, 132, 199], [255, 255, 255], 0.8);
+      ops.push('255 255 255'.split(' ').map((v) => (Number(v) / 255).toFixed(3)).join(' ') + ' RG');
+      ops.push('1 1 1 rg');
+      ops.push('0.95 w');
+      // Głowa
+      pdfFillCircle(ops, cx - 0.5, cy + radius * 0.44, radius * 0.19, [255, 255, 255]);
+      // Plecy i siedzisko
+      ops.push(`${(cx - 0.5).toFixed(2)} ${(cy + radius * 0.18).toFixed(2)} m`);
+      ops.push(`${(cx - 0.5).toFixed(2)} ${(cy - radius * 0.16).toFixed(2)} l`);
+      ops.push(`${(cx + radius * 0.36).toFixed(2)} ${(cy - radius * 0.16).toFixed(2)} l`);
+      ops.push(`${(cx + radius * 0.48).toFixed(2)} ${(cy - radius * 0.52).toFixed(2)} l S`);
+      // Koło wózka
+      const wr = radius * 0.32;
+      const wcx = cx - 0.9;
+      const wcy = cy - radius * 0.34;
+      const wk = 0.5522847498 * wr;
+      ops.push(`${(wcx + wr).toFixed(2)} ${wcy.toFixed(2)} m`);
+      ops.push(`${(wcx + wr).toFixed(2)} ${(wcy + wk).toFixed(2)} ${(wcx + wk).toFixed(2)} ${(wcy + wr).toFixed(2)} ${wcx.toFixed(2)} ${(wcy + wr).toFixed(2)} c`);
+      ops.push(`${(wcx - wk).toFixed(2)} ${(wcy + wr).toFixed(2)} ${(wcx - wr).toFixed(2)} ${(wcy + wk).toFixed(2)} ${(wcx - wr).toFixed(2)} ${wcy.toFixed(2)} c`);
+      ops.push(`${(wcx - wr).toFixed(2)} ${(wcy - wk).toFixed(2)} ${(wcx - wk).toFixed(2)} ${(wcy - wr).toFixed(2)} ${wcx.toFixed(2)} ${(wcy - wr).toFixed(2)} c`);
+      ops.push(`${(wcx + wk).toFixed(2)} ${(wcy - wr).toFixed(2)} ${(wcx + wr).toFixed(2)} ${(wcy - wk).toFixed(2)} ${(wcx + wr).toFixed(2)} ${wcy.toFixed(2)} c S`);
+    }
+
+    function assembleSinglePagePdf(contentStr, pageWidth = 595, pageHeight = 842) {
+      const streamBytes = encodeWinAnsiBytes(contentStr);
+
+      const objs = [
+        '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+        '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+        `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n`,
+        '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n',
+        '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n',
+      ];
+
+      const header = '%PDF-1.4\n';
+      const chunks = [encodeWinAnsiBytes(header)];
+      const offsets = [0];
+      let byteLen = chunks[0].length;
+
+      for (const objStr of objs) {
+        offsets.push(byteLen);
+        const b = encodeWinAnsiBytes(objStr);
+        chunks.push(b);
+        byteLen += b.length;
+      }
+
+      offsets.push(byteLen);
+      const streamPrefix = encodeWinAnsiBytes(`6 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`);
+      const streamSuffix = encodeWinAnsiBytes('\nendstream\nendobj\n');
+      chunks.push(streamPrefix, streamBytes, streamSuffix);
+      byteLen += streamPrefix.length + streamBytes.length + streamSuffix.length;
+
+      const xrefStart = byteLen;
+      const totalObjs = objs.length + 1;
+      let xref = `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= totalObjs; i++) {
+        xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      }
+      xref += `trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+      chunks.push(encodeWinAnsiBytes(xref));
+
+      const totalSize = chunks.reduce((acc, c) => acc + c.length, 0);
+      const out = new Uint8Array(totalSize);
+      let pos = 0;
+      for (const c of chunks) {
+        out.set(c, pos);
+        pos += c.length;
+      }
+      return out;
+    }
+
+    function wrapTextChunks(text, maxChars = 88) {
+      const clean = toWinAnsiSafe(text || '');
+      if (!clean) return [''];
+      const words = clean.split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const w of words) {
+        if ((cur + (cur ? ' ' : '') + w).length <= maxChars) {
+          cur = cur ? `${cur} ${w}` : w;
+        } else {
+          if (cur) lines.push(cur);
+          cur = w.slice(0, maxChars);
+        }
+      }
+      if (cur) lines.push(cur);
+      return lines;
+    }
+
+    function closePdfPreviewModal() {
+      const modal = document.getElementById('pdf-preview-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function downloadBytesNow(bytes, filename) {
+      if (!bytes) return;
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }, 15000);
+    }
+
+    function openPdfBlobInTab(bytes) {
+      if (!bytes) return;
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      try {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } catch (_) {}
+      setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }, 20000);
+    }
+
+    /**
+     * Renderuje czytelny, kolorowy podgląd PDF w modalu aplikacji (z zaokrąglonymi miejscami)
+     * oraz uruchamia pobieranie .PDF — działa w każdej przeglądarce i webview.
+     */
+    function presentColorfulPdf(kind, bytes, filename, run, summary, mineList, standingList, occupiedLabels, unknownLabels) {
+      lastGeneratedPdf = { bytes, filename };
+      downloadBytesNow(bytes, filename);
+
+      const modal = document.getElementById('pdf-preview-modal');
+      const titleEl = document.getElementById('pdf-modal-title');
+      const fileEl = document.getElementById('pdf-modal-filename');
+      const bodyEl = document.getElementById('pdf-modal-body');
+      const hintEl = document.getElementById('pdf-modal-hint');
+      const dlBtn = document.getElementById('pdf-modal-download-btn');
+      const openBtn = document.getElementById('pdf-modal-open-btn');
+
+      if (!modal || !bodyEl) {
+        showToast(`${t('pdfReadyToast')}${filename}`, 'success');
+        return;
+      }
+
+      const crowdObj = getCrowdingById(run.crowdingLevel);
+      const heading = kind === 'scheme'
+        ? `${t('pdfSchTitle')} — ${getVehicleTypeName(run.vehicleType)}`
+        : t('pdfSumTitle');
+
+      titleEl.textContent = heading;
+      fileEl.textContent = `${filename} (${(bytes.length / 1024).toFixed(1)} KB)`;
+      hintEl.textContent = appState.lang === 'de'
+        ? 'PDF wurde erzeugt. Falls dein Browser den Download blockiert, nutze „Pobierz .PDF“, „Otwórz PDF“ oder „Drukuj / Zapisz PDF“.'
+        : 'PDF zostało wygenerowane. Jeśli przeglądarka zablokuje pobranie, kliknij „Pobierz .PDF”, „Otwórz PDF” lub „Drukuj / Zapisz PDF”.';
+
+      const mineBadges = mineList.length > 0
+        ? mineList.map((m) => `<span class="px-2.5 py-1 rounded-xl bg-blue-100 border-2 border-blue-600 text-blue-950 text-xs font-extrabold">#${escapeHtml(m.seat.label)} (${escapeHtml(m.positionHint)})</span>`).join(' ')
+        : `<span class="text-xs text-slate-500">${escapeHtml(t('pdfNone'))}</span>`;
+
+      const standBadges = standingList.length > 0
+        ? standingList.map((s) => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-100 border-2 border-orange-500 text-orange-950 text-xs font-extrabold"><span class="w-2.5 h-2.5 rounded-full bg-orange-600 inline-block"></span>${escapeHtml(s.label)} <span class="lowercase">(${escapeHtml(t('hereIAmLower'))})</span></span>`).join(' ')
+        : `<span class="text-xs text-slate-500">${escapeHtml(t('pdfNone'))}</span>`;
+
+      const schematicVisualHtml = kind === 'scheme'
+        ? `<div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+             <div class="text-xs font-extrabold uppercase tracking-wider text-slate-600">${escapeHtml(getVehicleTypeName(run.vehicleType))}</div>
+             <div class="max-h-72 overflow-y-auto custom-scroll">${renderVehicleSchematicHtmlForRun(run)}</div>
+           </div>`
+        : '';
+
+      bodyEl.innerHTML = `
+        <div class="rounded-2xl p-3.5 border-2" style="background-color: rgb(${crowdObj.bgRgb.join(',')}); border-color: rgb(${crowdObj.rgb.join(',')});">
+          <div class="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900">
+            ${escapeHtml(run.line || '-')} ${run.time ? `• ${escapeHtml(run.time)}` : ''} ${run.direction ? `• ${escapeHtml(run.direction)}` : ''}
+          </div>
+          <div class="text-xs font-extrabold mt-1" style="color: rgb(${crowdObj.rgb.join(',')});">
+            ${crowdObj.icon} ${escapeHtml(t('pdfCrowdingLabel'))}: ${escapeHtml(getCrowdingLabel(run.crowdingLevel))}
+          </div>
+          <div class="text-[11px] text-slate-700 mt-1">
+            ${escapeHtml(t('pdfDateLabel'))}: <strong>${escapeHtml(appState.selectedDate)}</strong> • ${escapeHtml(t('pdfVehicleLabel'))}: <strong>${escapeHtml(getVehicleTypeName(run.vehicleType))}</strong>${run.note ? ` • ${escapeHtml(t('pdfNoteLabel'))}: <strong>${escapeHtml(run.note)}</strong>` : ''}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-xl bg-emerald-100 border border-emerald-400 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-emerald-900">${escapeHtml(t('pdfFree'))}</div>
+            <div class="text-lg font-black text-emerald-950">${summary.free}</div>
+          </div>
+          <div class="rounded-xl bg-rose-100 border border-rose-400 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-rose-900">${escapeHtml(t('pdfOccupied'))}</div>
+            <div class="text-lg font-black text-rose-950">${summary.occupied}</div>
+          </div>
+          <div class="rounded-xl bg-slate-200 border border-slate-400 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-slate-800">${escapeHtml(t('pdfUnknown'))}</div>
+            <div class="text-lg font-black text-slate-950">${summary.unknown}</div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-blue-50 border border-blue-300 p-3 space-y-1.5">
+          <div class="text-xs font-extrabold text-blue-950">${escapeHtml(t('pdfMySeatsTitle'))} (${mineList.length})</div>
+          <div class="flex flex-wrap gap-1.5">${mineBadges}</div>
+        </div>
+
+        <div class="rounded-xl bg-orange-50 border border-orange-300 p-3 space-y-1.5">
+          <div class="text-xs font-extrabold text-orange-950">${escapeHtml(t('pdfStandingTitle'))} (${standingList.length})</div>
+          <div class="flex flex-wrap gap-1.5">${standBadges}</div>
+        </div>
+
+        ${schematicVisualHtml}
+
+        <div class="rounded-xl bg-white border border-slate-200 p-3 space-y-1 text-xs">
+          <div><strong class="text-rose-800">${escapeHtml(t('pdfOccupiedSeatsTitle'))} (${occupiedLabels.length}):</strong> ${escapeHtml(occupiedLabels.length > 0 ? occupiedLabels.join(', ') : t('pdfNone'))}</div>
+          <div><strong class="text-slate-700">${escapeHtml(t('pdfUnknownSeatsTitle'))} (${unknownLabels.length}):</strong> ${escapeHtml(unknownLabels.length > 0 ? unknownLabels.join(', ') : t('pdfNone'))}</div>
+        </div>
+      `;
+
+      if (dlBtn) {
+        dlBtn.onclick = () => {
+          downloadBytesNow(lastGeneratedPdf.bytes, lastGeneratedPdf.filename);
+          showToast(`${t('pdfReadyToast')}${lastGeneratedPdf.filename}`, 'success');
+        };
+      }
+      if (openBtn) {
+        openBtn.onclick = () => {
+          openPdfBlobInTab(lastGeneratedPdf.bytes);
+        };
+      }
+
+      modal.classList.remove('hidden');
+      showToast(`${t('pdfReadyToast')}${filename}`, 'success');
+    }
+
+    function renderVehicleSchematicHtmlForRun(run) {
+      if (run.vehicleType === 'standard') return renderStandardBusSchematic(run);
+      if (run.vehicleType === 'train') return renderTrainSchematic(run);
+      return renderArticulatedBusSchematic(run);
+    }
+
+    function downloadSummaryPdf() {
+      const run = getActiveRun();
+      const summary = getOccupancySummary(run);
+      const mineList = getMySeatsMeta(run);
+      const standingList = getActiveStandingSpotsMeta(run);
+      const allItems = getActiveSeatsWithMeta(run);
+      const occupiedLabels = allItems.filter((it) => it.seat.status === 'occupied').map((it) => it.seat.label);
+      const unknownLabels = allItems.filter((it) => it.seat.status === 'unknown').map((it) => it.seat.label);
+      const crowdObj = getCrowdingById(run.crowdingLevel);
+      const ops = [];
+
+      const sumTitle = appState.lang === 'de' ? 'FARBIGE FAHRTZUSAMMENFASSUNG' : 'KOLOROWE PODSUMOWANIE KURSU';
+      const lineInfoText = `${t('pdfLineLabel')}: ${run.line || '-'} | ${t('pdfTimeLabel')}: ${run.time || '-'} | ${t('pdfDirectionLabel')}: ${run.direction || '-'}`;
+
+      pdfFillRoundRect(ops, 36, 762, 523, 50, 8, [15, 23, 42]);
+      pdfFillRect(ops, 36, 758, 523, 4, crowdObj.rgb);
+      pdfTextAt(ops, 48, 790, sumTitle, 'F2', 13.5, [255, 255, 255]);
+      pdfTextAt(
+        ops,
+        48,
+        772,
+        `${lineInfoText} | ${t('pdfDateLabel')}: ${appState.selectedDate} | ${t('pdfVehicleLabel')}: ${getVehicleTypeName(run.vehicleType)}`,
+        'F1',
+        8.5,
+        [203, 213, 225]
+      );
+
+      pdfFillRoundRect(ops, 36, 704, 523, 44, 8, crowdObj.bgRgb, crowdObj.rgb, 1.5);
+      pdfTextAt(ops, 48, 729, `${t('pdfCrowdingLabel')}: ${getCrowdingLabel(run.crowdingLevel)}`, 'F2', 11, crowdObj.rgb);
+      pdfTextAt(ops, 48, 712, lineInfoText, 'F1', 8.8, [30, 41, 59]);
+
+      const cards = [
+        { label: t('pdfFree'), val: String(summary.free), fill: [220, 252, 231], border: [22, 163, 74], text: [20, 83, 45] },
+        { label: t('pdfOccupied'), val: String(summary.occupied), fill: [254, 226, 226], border: [220, 38, 38], text: [127, 29, 29] },
+        { label: t('pdfUnknown'), val: String(summary.unknown), fill: [226, 232, 240], border: [100, 116, 139], text: [30, 41, 59] },
+        { label: `${t('pdfMine')} / ${t('hereIAmLower')}`, val: `${mineList.length} / ${standingList.length}`, fill: [219, 234, 254], border: [29, 78, 216], text: [30, 58, 138] },
+      ];
+      const cardW = 123;
+      cards.forEach((c, idx) => {
+        const cx = 36 + idx * (cardW + 10.3);
+        pdfFillRoundRect(ops, cx, 626, cardW, 64, 8, c.fill, c.border, 1.2);
+        pdfTextAt(ops, cx + 8, 672, c.label.slice(0, 22), 'F2', 8.2, c.text);
+        pdfTextAt(ops, cx + 10, 640, c.val, 'F2', 17, c.text);
+      });
+
+      const mySeatsHeading = appState.lang === 'de' ? 'MEINE PLÄTZE (WO SITZE ICH)' : 'MOJE MIEJSCA (GDZIE SIEDZĘ)';
+      pdfFillRoundRect(ops, 36, 536, 523, 76, 8, [219, 234, 254], [29, 78, 216], 1.6);
+      pdfTextAt(ops, 48, 595, mySeatsHeading, 'F2', 10, [30, 58, 138]);
+      if (mineList.length === 0) {
+        pdfTextAt(ops, 48, 574, appState.lang === 'de' ? 'Keine eigenen Plätze markiert.' : 'Brak zaznaczonych miejsc własnych.', 'F1', 9, [30, 64, 175]);
+      } else {
+        const mineStr = mineList
+          .map((m) => `#${m.seat.label} (${m.wagonNumber ? `${t('wagonLabel')} ${m.wagonNumber}, ` : ''}${m.positionHint})`)
+          .join(' | ');
+        wrapTextChunks(mineStr, 86).slice(0, 3).forEach((ln, i) => {
+          pdfTextAt(ops, 48, 576 - i * 14, ln, 'F2', 8.8, [15, 23, 42]);
+        });
+      }
+
+      const standHeading = appState.lang === 'de' ? 'STEHPLATZ (ICH STEHE HIER)' : 'POZYCJA STOJĄCA (JA TU JESTEM)';
+      pdfFillRoundRect(ops, 36, 456, 523, 68, 8, [255, 237, 213], [234, 88, 12], 1.6);
+      pdfFillCircle(ops, 56, 504, 7, [234, 88, 12], [255, 255, 255], 1.2);
+      pdfTextAt(ops, 70, 500, `${standHeading} - ${t('hereIAmLower')}`, 'F2', 10, [154, 52, 18]);
+      const standPdfStr = standingList.length > 0
+        ? standingList.map((s) => `${s.label} (${t('hereIAmLower')})`).join(' | ')
+        : t('pdfNone');
+      wrapTextChunks(standPdfStr, 86).slice(0, 2).forEach((ln, i) => {
+        pdfTextAt(ops, 48, 481 - i * 14, ln, 'F2', 8.8, [124, 45, 18]);
+      });
+
+      const occHeading = appState.lang === 'de' ? 'BELEGTE PLÄTZE' : 'ZAJĘTE MIEJSCA';
+      pdfFillRoundRect(ops, 36, 364, 523, 80, 8, [254, 226, 226], [220, 38, 38], 1.2);
+      pdfTextAt(ops, 48, 427, `${occHeading} (${occupiedLabels.length})`, 'F2', 9.5, [153, 27, 27]);
+      wrapTextChunks(occupiedLabels.length > 0 ? occupiedLabels.join(', ') : t('pdfNone'), 92).slice(0, 3).forEach((ln, i) => {
+        pdfTextAt(ops, 48, 409 - i * 14, ln, 'F1', 8.5, [127, 29, 29]);
+      });
+
+      const unkHeading = appState.lang === 'de' ? 'PLÄTZE UNBEKANNT' : 'MIEJSCA NIE WIEM';
+      pdfFillRoundRect(ops, 36, 274, 523, 78, 8, [241, 245, 249], [100, 116, 139], 1.2);
+      pdfTextAt(ops, 48, 336, `${unkHeading} (${unknownLabels.length})`, 'F2', 9.5, [51, 65, 85]);
+      wrapTextChunks(unknownLabels.length > 0 ? unknownLabels.join(', ') : t('pdfNone'), 92).slice(0, 3).forEach((ln, i) => {
+        pdfTextAt(ops, 48, 318 - i * 14, ln, 'F1', 8.5, [30, 41, 59]);
+      });
+
+      if (run.note) {
+        pdfFillRoundRect(ops, 36, 228, 523, 34, 6, [254, 249, 195], [202, 138, 4], 1);
+        pdfTextAt(ops, 48, 241, `${t('pdfNoteLabel')}: ${run.note}`, 'F1', 9, [113, 63, 18]);
+      }
+
+      const mineNumsShort = mineList.length > 0 ? mineList.map((m) => `#${m.seat.label}`).join(', ') : t('pdfNone');
+      const standShort = standingList.length > 0 ? standingList.map((s) => s.label).join(', ') : t('pdfNone');
+      pdfFillRoundRect(ops, 36, 34, 523, 54, 8, crowdObj.bgRgb, crowdObj.rgb, 1.4);
+      pdfTextAt(ops, 48, 71, `${lineInfoText} | ${t('pdfCrowdingLabel')}: ${getCrowdingLabel(run.crowdingLevel)}`, 'F2', 8.3, [15, 23, 42]);
+      pdfTextAt(ops, 48, 56, `${t('pdfMine')}: ${mineNumsShort} | ${t('pdfStandingShort')}: ${standShort}`.slice(0, 98), 'F2', 8.2, [30, 58, 138]);
+      pdfTextAt(ops, 48, 41, `${t('pdfDateLabel')}: ${appState.selectedDate} | ${t('pdfVehicleLabel')}: ${getVehicleTypeName(run.vehicleType)}`, 'F1', 7.8, [71, 85, 105]);
+
+      const bytes = assembleSinglePagePdf(ops.join('\n'));
+      const safeLine = toWinAnsiSafe(run.line || 'fahrt').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const filename = `podsumowanie-${appState.lang}-${appState.selectedDate}-${safeLine}.pdf`;
+      presentColorfulPdf('summary', bytes, filename, run, summary, mineList, standingList, occupiedLabels, unknownLabels);
+    }
+
+    function downloadFullSchemePdf() {
+      const run = getActiveRun();
+      const mineList = getMySeatsMeta(run);
+      const standingList = getActiveStandingSpotsMeta(run);
+      const allItems = getActiveSeatsWithMeta(run);
+      const occupiedLabels = allItems.filter((it) => it.seat.status === 'occupied').map((it) => it.seat.label);
+      const unknownLabels = allItems.filter((it) => it.seat.status === 'unknown').map((it) => it.seat.label);
+      const crowdObj = getCrowdingById(run.crowdingLevel);
+      const ops = [];
+
+      const lineInfoText = `${t('pdfLineLabel')}: ${run.line || '-'} | ${t('pdfTimeLabel')}: ${run.time || '-'} | ${t('pdfDirectionLabel')}: ${run.direction || '-'}`;
+      const mineStr = mineList.length > 0 ? mineList.map((m) => `#${m.seat.label}`).join(', ') : t('pdfNone');
+      const standStr = standingList.length > 0 ? standingList.map((s) => `${s.label} (${t('hereIAmLower')})`).join(', ') : t('pdfNone');
+      const occStr = occupiedLabels.length > 0 ? occupiedLabels.join(', ') : t('pdfNone');
+      const unkStr = unknownLabels.length > 0 ? unknownLabels.join(', ') : t('pdfNone');
+
+      // Dynamiczne zawijanie linii w dolnej karcie, aby żaden numer miejsca nie był ucięty
+      const infoLines = [
+        { text: `${lineInfoText} | ${t('pdfCrowdingLabel')}: ${getCrowdingLabel(run.crowdingLevel)}`, font: 'F2', size: 8.2, color: [15, 23, 42] },
+        ...wrapTextChunks(`${t('pdfMine')}: ${mineStr}`, 102).map((ln) => ({ text: ln, font: 'F2', size: 8.1, color: [30, 58, 138] })),
+        ...wrapTextChunks(`${t('pdfStandingShort')}: ${standStr}`, 102).map((ln) => ({ text: ln, font: 'F2', size: 8.1, color: [154, 52, 18] })),
+        ...wrapTextChunks(`${t('pdfOccupied')} (${occupiedLabels.length}): ${occStr}`, 106).map((ln) => ({ text: ln, font: 'F1', size: 7.8, color: [127, 29, 29] })),
+        ...wrapTextChunks(`${t('pdfUnknown')} (${unknownLabels.length}): ${unkStr}`, 106).map((ln) => ({ text: ln, font: 'F1', size: 7.8, color: [30, 41, 59] })),
+        { text: `${t('pdfDateLabel')}: ${appState.selectedDate} | ${t('pdfVehicleLabel')}: ${getVehicleTypeName(run.vehicleType)}${run.note ? ` | ${t('pdfNoteLabel')}: ${run.note}` : ''}`, font: 'F1', size: 7.6, color: [71, 85, 105] },
+      ];
+
+      const footerLineH = 12.5;
+      const footerBoxH = infoLines.length * footerLineH + 18;
+      const footerBottomY = 22;
+      const footerTopY = footerBottomY + footerBoxH;
+
+      // Dokładna wysokość bryły pojazdu (zero pustej przestrzeni na dole!)
+      let vehicleBoxH = 445;
+      if (run.vehicleType === 'articulated') vehicleBoxH = 545;
+      else if (run.vehicleType === 'standard') vehicleBoxH = 382;
+      else if (run.vehicleType === 'train') vehicleBoxH = 338;
+
+      const headerAndLegendH = 92;
+      const requiredPageH = Math.max(842, footerTopY + 14 + vehicleBoxH + headerAndLegendH);
+      const pageW = 595;
+
+      const headerTopY = requiredPageH - 22;
+      const headerBoxY = headerTopY - 42;
+      const legendY = headerBoxY - 22;
+      const vehicleTopY = legendY - 12;
+      const vehicleBottomY = vehicleTopY - vehicleBoxH;
+
+      const schTitle = appState.lang === 'de' ? 'VOLLSTÄNDIGER FARBIGER FAHRZEUGPLAN' : 'PEŁNY KOLOROWY SCHEMAT POJAZDU';
+
+      // Nagłówek PDF
+      pdfFillRoundRect(ops, 28, headerBoxY, 539, 42, 8, [15, 23, 42]);
+      pdfFillRect(ops, 28, headerBoxY - 3, 539, 3, crowdObj.rgb);
+      pdfTextAt(ops, 38, headerBoxY + 25, `${schTitle} — ${getVehicleTypeName(run.vehicleType)}`, 'F2', 11.5, [255, 255, 255]);
+      pdfTextAt(ops, 38, headerBoxY + 9, `${lineInfoText} | ${t('pdfCrowdingLabel')}: ${getCrowdingLabel(run.crowdingLevel)}`, 'F1', 7.8, [226, 232, 240]);
+
+      // Legenda z zaokrąglonymi ikonami, wózkiem inwalidzkim i "ja tu jestem" / "ich stehe hier"
+      const legendItems = [
+        { label: t('legendFree'), fill: [220, 252, 231], stroke: [22, 163, 74] },
+        { label: t('legendOccupied'), fill: [254, 226, 226], stroke: [220, 38, 38] },
+        { label: t('legendUnknown'), fill: [226, 232, 240], stroke: [100, 116, 139] },
+        { label: t('legendMine'), fill: [219, 234, 254], stroke: [29, 78, 216] },
+        { label: appState.lang === 'de' ? 'Behindertenplatz' : 'Inwalida', fill: [224, 242, 254], stroke: [2, 132, 199], isAcc: true },
+      ];
+      legendItems.forEach((lg, idx) => {
+        const lx = 28 + idx * 86;
+        pdfFillRoundRect(ops, lx, legendY, 11, 11, 3.5, lg.fill, lg.stroke, lg.isAcc ? 1.5 : 1.2);
+        if (lg.isAcc) {
+          pdfDrawWheelchairBadge(ops, lx + 9.5, legendY + 9.5, 4);
+        }
+        pdfTextAt(ops, lx + 14.5, legendY + 3, lg.label, 'F2', 7.2, [15, 23, 42]);
+      });
+      pdfFillCircle(ops, 468, legendY + 5.5, 5.2, [234, 88, 12], [255, 255, 255], 1);
+      pdfTextAt(ops, 476, legendY + 3, t('hereIAmLower'), 'F2', 7.4, [154, 52, 18]);
+
+      const drawStandingMarkerPdf = (cx, cy, compact = false) => {
+        pdfFillCircle(ops, cx, cy + (compact ? 2.8 : 3.2), compact ? 4.8 : 5.8, [234, 88, 12], [255, 255, 255], 1.1);
+        const lbl = t('hereIAmLower');
+        pdfTextCentered(ops, cx, cy - (compact ? 6.5 : 7.5), lbl, 'F2', compact ? 5.2 : 6, [154, 52, 18]);
+      };
+
+      /* Zaokrąglony fotel z kropką w prawym górnym rogu, gwiazdką dla własnych i wózkiem dla miejsc 15 i 16 */
+      const drawSeatBox = (seat, x, y, w, h) => {
+        const mine = isSeatMine(run, seat);
+        const isDisabled = isDisabledPrioritySeat(seat);
+        let fill = [220, 252, 231];
+        let stroke = [22, 163, 74];
+        let txtColor = [20, 83, 45];
+
+        if (mine) {
+          fill = [254, 249, 195];
+          stroke = [29, 78, 216];
+          txtColor = [30, 58, 138];
+        } else if (seat.status === 'occupied') {
+          fill = [254, 226, 226];
+          stroke = [220, 38, 38];
+          txtColor = [127, 29, 29];
+        } else if (seat.status === 'unknown') {
+          fill = [226, 232, 240];
+          stroke = [100, 116, 139];
+          txtColor = [30, 41, 59];
+        }
+
+        const radius = Math.min(6, h * 0.28);
+        if (mine) {
+          pdfFillRoundRect(ops, x - 1.2, y - 1.2, w + 2.4, h + 2.4, radius + 1, [245, 158, 11]);
+        }
+        pdfFillRoundRect(ops, x, y, w, h, radius, fill, stroke, mine ? 1.5 : isDisabled ? 1.5 : 1.1);
+
+        // Mała kropka w prawym górnym rogu fotela (identyczna jak w interaktywnym widoku)
+        pdfFillCircle(ops, x + w - 4.2, y + h - 4.2, 1.4, stroke);
+
+        // Wektorowy piktogram wózka inwalidzkiego w lewym górnym rogu miejsc 15 i 16
+        if (isDisabled) {
+          pdfDrawWheelchairBadge(ops, x + 2, y + h - 2, 4.5);
+        }
+
+        const lbl = mine ? `*${seat.label}` : seat.label;
+        pdfTextCentered(ops, x + w / 2, y + h / 2 - 2.6, lbl.slice(0, 6), 'F2', 7.3, txtColor);
+      };
+
+      const drawDoorPill = (x, y, w, h, label) => {
+        pdfFillRoundRect(ops, x, y, w, h, 5, [224, 242, 254], [2, 132, 199], 1);
+        pdfTextCentered(ops, x + w / 2, y + h / 2 - 2.5, label, 'F2', 6.8, [12, 74, 110]);
+      };
+
+      const drawAisleRowPill = (x, y, w, h, rowNum, spotId) => {
+        if (spotId && isStandingSpotActive(run, spotId)) {
+          pdfFillRoundRect(ops, x, y, w, h, 5.5, [254, 249, 195], [2, 132, 199], 1.2);
+          drawStandingMarkerPdf(x + w / 2, y + h / 2, w < 44);
+        } else {
+          pdfFillRoundRect(ops, x, y, w, h, 5.5, [241, 245, 249], [203, 213, 225], 0.7);
+          pdfTextCentered(ops, x + w / 2, y + h / 2 - 2.4, String(rowNum), 'F2', 6.8, [100, 116, 139]);
+        }
+      };
+
+      const drawCockpitHeader = (shellX, topY, shellW, lineTag, door1Label) => {
+        const barH = 26;
+        const barY = topY - barH;
+        pdfFillRoundRect(ops, shellX + 4, barY, shellW - 8, barH - 3, 9, [2, 6, 23]);
+        // Żółty przycisk KIEROWCA / FAHRER
+        pdfFillRoundRect(ops, shellX + 10, barY + 4, 52, 14, 4, [251, 191, 36]);
+        pdfTextCentered(ops, shellX + 36, barY + 8.5, t('driverCab').toUpperCase(), 'F2', 6.4, [15, 23, 42]);
+        // Przednia szyba / Frontscheibe + numer linii
+        pdfFillRoundRect(ops, shellX + 66, barY + 4, 58, 14, 4, [15, 23, 42], [3, 105, 161], 0.8);
+        pdfTextCentered(ops, shellX + 95, barY + 8.5, t('windshield'), 'F1', 6.2, [186, 230, 253]);
+        pdfTextAt(ops, shellX + 129, barY + 8.5, String(lineTag || '').slice(0, 8), 'F2', 7.5, [255, 255, 255]);
+        // Drzwi 1 po prawej
+        drawDoorPill(shellX + shellW - 88, barY + 4, 78, 14, door1Label);
+        return barY;
+      };
+
+      const drawBusRowsBlock = (rows, cabX, startY, rowH, seatW, aisleW, spotPrefix) => {
+        let curY = startY;
+        const seatGap = 3.5;
+        const leftX = cabX + 8;
+        const aisleX = leftX + seatW * 2 + seatGap + 6;
+        const rightX = aisleX + aisleW + 6;
+        rows.forEach((row) => {
+          const sy = curY - (rowH - 3);
+          (row.left || []).forEach((s, i) => drawSeatBox(s, leftX + i * (seatW + seatGap), sy, seatW, rowH - 3));
+          drawAisleRowPill(aisleX, sy, aisleW, rowH - 3, row.rowNumber, `${spotPrefix}${row.rowNumber}`);
+          (row.right || []).forEach((s, i) => drawSeatBox(s, rightX + i * (seatW + seatGap), sy, seatW, rowH - 3));
+          curY -= rowH;
+        });
+        return curY;
+      };
+
+      if (run.vehicleType === 'train') {
+        const wagons = run.layouts?.train?.wagons || [];
+        const wGap = 7;
+        const colW = Math.min(156, Math.floor((539 - wGap * Math.max(0, wagons.length - 1)) / Math.max(1, wagons.length)));
+        wagons.forEach((wagon, idx) => {
+          const wNum = idx + 1;
+          const wx = 28 + idx * (colW + wGap);
+          pdfFillRoundRect(ops, wx, vehicleBottomY, colW, vehicleBoxH, 12, [15, 23, 42]);
+          pdfFillRoundRect(ops, wx + 4, vehicleBottomY + 18, colW - 8, vehicleBoxH - 46, 9, [248, 250, 252]);
+
+          const cabTag = idx === 0 ? ` [${t('trainCab')}]` : '';
+          pdfTextAt(
+            ops,
+            wx + 8,
+            vehicleTopY - 17,
+            `${t('wagonLabel')} #${wNum} (${wagon.seatClass}.${appState.lang === 'de' ? 'Kl.' : 'kl.'})${cabTag}`.slice(0, 26),
+            'F2',
+            7.4,
+            wagon.seatClass === '1' ? [251, 191, 36] : [125, 211, 252]
+          );
+          drawDoorPill(wx + 6, vehicleTopY - 38, colW - 12, 13, t('vestibuleDoors').slice(0, 24));
+
+          let wy = vehicleTopY - 62;
+          const seatW = Math.min(23, Math.floor((colW - 46) / 4));
+          const aisleW = Math.max(22, colW - 16 - seatW * 4 - 14);
+          (wagon.rows || []).forEach((row, rIdx) => {
+            const leftStart = wx + 8;
+            (row.left || []).forEach((s, i) => drawSeatBox(s, leftStart + i * (seatW + 2.5), wy, seatW, 18));
+            const aisleStart = leftStart + seatW * 2 + 6.5;
+            drawAisleRowPill(aisleStart, wy, aisleW, 18, row.rowNumber, `car-${wNum}-aisle-${row.rowNumber}`);
+            const rightStart = aisleStart + aisleW + 4;
+            (row.right || []).forEach((s, i) => drawSeatBox(s, rightStart + i * (seatW + 2.5), wy, seatW, 18));
+
+            wy -= 21;
+            if (rIdx === 3) {
+              pdfFillRoundRect(ops, wx + 10, wy + 5, colW - 20, 10, 3.5, [203, 213, 225], [100, 116, 139], 0.8);
+              pdfTextCentered(ops, wx + colW / 2, wy + 7.5, t('trainTable'), 'F2', 6.3, [15, 23, 42]);
+              wy -= 14;
+            }
+          });
+          pdfTextCentered(ops, wx + colW / 2, vehicleBottomY + 6, t('gangway').slice(0, 24), 'F2', 6.4, [226, 232, 240]);
+        });
+      } else if (run.vehicleType === 'standard') {
+        const layout = run.layouts.standard;
+        const shellW = 286;
+        const shellX = (pageW - shellW) / 2;
+        const cabW = shellW - 12;
+        const cabX = shellX + 6;
+        const seatW = 24.5;
+        const aisleW = cabW - 16 - seatW * 4 - 7 - 12;
+
+        // Zewnętrzna ciemna obudowa ściśle dopasowana do zawartości
+        pdfFillRoundRect(ops, shellX, vehicleBottomY, shellW, vehicleBoxH, 16, [15, 23, 42]);
+        const afterCockpitY = drawCockpitHeader(shellX, vehicleTopY - 2, shellW, run.line || '12m', t('door1In'));
+
+        // Jasna podłoga kabiny
+        const cabinTopY = afterCockpitY - 3;
+        const cabinBottomY = vehicleBottomY + 16;
+        pdfFillRoundRect(ops, cabX, cabinBottomY, cabW, cabinTopY - cabinBottomY, 11, [248, 250, 252]);
+
+        pdfTextAt(ops, cabX + 8, cabinTopY - 11, `${t('frontSection')} (12M)`, 'F2', 6.6, [71, 85, 105]);
+        pdfTextAt(ops, cabX + cabW - 102, cabinTopY - 11, (run.direction || t('defaultDirection')).slice(0, 22), 'F2', 6.4, [71, 85, 105]);
+
+        let cy = drawBusRowsBlock((layout.rows || []).slice(0, 4), cabX, cabinTopY - 16, 23, seatW, aisleW, 'std-aisle-r');
+
+        // Strefa wózka + Drzwi 2 (Środek)
+        const bayH = 19;
+        const bayY = cy - bayH - 1;
+        const bayActive = isStandingSpotActive(run, 'std-bay-door2');
+        pdfFillRoundRect(
+          ops,
+          cabX + 8,
+          bayY,
+          cabW - 16,
+          bayH,
+          6,
+          bayActive ? [254, 249, 195] : [241, 245, 249],
+          bayActive ? [2, 132, 199] : [100, 116, 139],
+          bayActive ? 1.3 : 0.9,
+          !bayActive
+        );
+        pdfDrawWheelchairBadge(ops, cabX + 18, bayY + bayH / 2, 4.4);
+        pdfTextAt(ops, cabX + 26, bayY + 6.5, t('pramWheelchair').replace(/^[^\w\s]+\s*/, '').slice(0, 22), 'F2', 6.4, [51, 65, 85]);
+        if (bayActive) {
+          drawStandingMarkerPdf(cabX + 132, bayY + bayH / 2, true);
+        }
+        drawDoorPill(cabX + cabW - 96, bayY + 2.5, 84, 14, t('door2Mid'));
+        cy = bayY - 3;
+
+        cy = drawBusRowsBlock((layout.rows || []).slice(4), cabX, cy, 23, seatW, aisleW, 'std-aisle-r');
+
+        // Tylna kanapa 5-osobowa
+        const benchBoxY = cabinBottomY + 5;
+        const benchBoxH = cy - benchBoxY - 2;
+        pdfFillRoundRect(ops, cabX + 8, benchBoxY, cabW - 16, benchBoxH, 8, [255, 255, 255], [203, 213, 225], 0.8, true);
+        pdfTextCentered(ops, shellX + shellW / 2, benchBoxY + benchBoxH - 10, t('backBench'), 'F2', 6.6, [71, 85, 105]);
+        const bSeatW = 44;
+        const bGap = 5;
+        const bStartX = shellX + (shellW - (bSeatW * 5 + bGap * 4)) / 2;
+        (layout.backBench || []).forEach((s, i) => drawSeatBox(s, bStartX + i * (bSeatW + bGap), benchBoxY + 5, bSeatW, 20));
+
+        pdfTextCentered(ops, shellX + shellW / 2, vehicleBottomY + 5, t('rear'), 'F2', 6.5, [148, 163, 184]);
+      } else {
+        // Przegubowiec 18m — dokładne odwzorowanie zrzutu ekranu, zero wolnej przestrzeni na dole
+        const layout = run.layouts.articulated;
+        const shellW = 292;
+        const shellX = (pageW - shellW) / 2;
+        const cabW = shellW - 12;
+        const cabX = shellX + 6;
+        const seatW = 24.5;
+        const aisleW = cabW - 16 - seatW * 4 - 7 - 12;
+
+        pdfFillRoundRect(ops, shellX, vehicleBottomY, shellW, vehicleBoxH, 16, [15, 23, 42]);
+        const afterCockpitY = drawCockpitHeader(shellX, vehicleTopY - 2, shellW, run.line || '18m', t('door1In'));
+
+        // CZŁON PRZEDNI
+        const frontCabinTopY = afterCockpitY - 3;
+        const frontCabinH = 188;
+        const frontCabinBottomY = frontCabinTopY - frontCabinH;
+        pdfFillRoundRect(ops, cabX, frontCabinBottomY, cabW, frontCabinH, 11, [248, 250, 252]);
+
+        pdfTextAt(ops, cabX + 8, frontCabinTopY - 11, `${t('frontSection')} (18M)`, 'F2', 6.6, [71, 85, 105]);
+        pdfTextAt(ops, cabX + cabW - 104, frontCabinTopY - 11, (run.direction || t('defaultDirection')).slice(0, 22), 'F2', 6.4, [71, 85, 105]);
+
+        let cy = drawBusRowsBlock((layout.frontRows || []).slice(0, 4), cabX, frontCabinTopY - 16, 22.5, seatW, aisleW, 'art-front-aisle-r');
+
+        // Strefa wózka + Drzwi 2 (Środek)
+        const bayH = 19;
+        const bayY = cy - bayH - 1;
+        const bayActive = isStandingSpotActive(run, 'art-bay-door2');
+        pdfFillRoundRect(
+          ops,
+          cabX + 8,
+          bayY,
+          cabW - 16,
+          bayH,
+          6,
+          bayActive ? [254, 249, 195] : [241, 245, 249],
+          bayActive ? [2, 132, 199] : [100, 116, 139],
+          bayActive ? 1.3 : 0.9,
+          !bayActive
+        );
+        pdfDrawWheelchairBadge(ops, cabX + 18, bayY + bayH / 2, 4.4);
+        pdfTextAt(ops, cabX + 26, bayY + 6.5, t('pramWheelchair').replace(/^[^\w\s]+\s*/, '').slice(0, 22), 'F2', 6.4, [51, 65, 85]);
+        if (bayActive) {
+          drawStandingMarkerPdf(cabX + 132, bayY + bayH / 2, true);
+        }
+        drawDoorPill(cabX + cabW - 96, bayY + 2.5, 84, 14, t('door2Mid'));
+        cy = bayY - 3;
+
+        cy = drawBusRowsBlock((layout.frontRows || []).slice(4), cabX, cy, 22.5, seatW, aisleW, 'art-front-aisle-r');
+
+        // PRZEGUB HARMONIJKOWY (z pionowymi prążkami i etykietą w środku)
+        const bellowsH = 22;
+        const bellowsY = frontCabinBottomY - bellowsH - 4;
+        const bellowsActive = isStandingSpotActive(run, 'art-bellows-center');
+        pdfFillRoundRect(ops, cabX, bellowsY, cabW, bellowsH, 7, [30, 41, 59], [148, 163, 184], 0.9, true);
+        for (let sx = cabX + 10; sx < cabX + cabW - 10; sx += 11) {
+          pdfFillRect(ops, sx, bellowsY + 2, 4.5, bellowsH - 4, [71, 85, 105]);
+        }
+        pdfFillRoundRect(ops, shellX + shellW / 2 - 58, bellowsY + 4, 116, 14, 7, [2, 6, 23], [245, 158, 11], 0.9);
+        pdfTextCentered(ops, shellX + shellW / 2, bellowsY + 8.5, t('accordionLabel'), 'F2', 6.4, [253, 224, 71]);
+        if (bellowsActive) {
+          drawStandingMarkerPdf(shellX + shellW - 32, bellowsY + bellowsH / 2, true);
+        }
+
+        // CZŁON TYLNY (18M)
+        const rearCabinTopY = bellowsY - 4;
+        const rearCabinBottomY = vehicleBottomY + 16;
+        pdfFillRoundRect(ops, cabX, rearCabinBottomY, cabW, rearCabinTopY - rearCabinBottomY, 11, [248, 250, 252]);
+
+        pdfTextAt(ops, cabX + 8, rearCabinTopY - 11, t('rearSection'), 'F2', 6.6, [71, 85, 105]);
+        pdfTextAt(ops, cabX + cabW - 24, rearCabinTopY - 11, '18M', 'F2', 6.6, [71, 85, 105]);
+
+        const rearRows = layout.rearRows || [];
+        cy = drawBusRowsBlock(rearRows.slice(0, 2), cabX, rearCabinTopY - 16, 22.5, seatW, aisleW, 'art-rear-aisle-r');
+
+        // Drzwi 3 (Tył) po prawej stronie między rzędem 8 a rzędem 9
+        drawDoorPill(cabX + cabW - 98, cy - 15, 90, 14, t('door3Rear'));
+        cy -= 18;
+
+        cy = drawBusRowsBlock(rearRows.slice(2), cabX, cy, 22.5, seatW, aisleW, 'art-rear-aisle-r');
+
+        // Tylna kanapa 5-osobowa
+        const benchBoxY = rearCabinBottomY + 5;
+        const benchBoxH = cy - benchBoxY - 2;
+        pdfFillRoundRect(ops, cabX + 8, benchBoxY, cabW - 16, benchBoxH, 8, [255, 255, 255], [203, 213, 225], 0.8, true);
+        pdfTextCentered(ops, shellX + shellW / 2, benchBoxY + benchBoxH - 10, t('backBench'), 'F2', 6.6, [71, 85, 105]);
+        const bSeatW = 45;
+        const bGap = 5;
+        const bStartX = shellX + (shellW - (bSeatW * 5 + bGap * 4)) / 2;
+        (layout.backBench || []).forEach((s, i) => drawSeatBox(s, bStartX + i * (bSeatW + bGap), benchBoxY + 5, bSeatW, 20));
+
+        pdfTextCentered(ops, shellX + shellW / 2, vehicleBottomY + 5, t('rear'), 'F2', 6.5, [148, 163, 184]);
+      }
+
+      // Dolna karta z zawiniętymi informacjami (wszystkie numery miejsc mieszczą się w ramce)
+      pdfFillRoundRect(ops, 28, footerBottomY, 539, footerBoxH, 8, crowdObj.bgRgb, crowdObj.rgb, 1.4);
+      let infoY = footerTopY - 14;
+      infoLines.forEach((item) => {
+        pdfTextAt(ops, 38, infoY, item.text, item.font, item.size, item.color);
+        infoY -= footerLineH;
+      });
+
+      const bytes = assembleSinglePagePdf(ops.join('\n'), pageW, requiredPageH);
+      const safeLine = toWinAnsiSafe(run.line || 'fahrt').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const filename = `schemat-${appState.lang}-${appState.selectedDate}-${safeLine}.pdf`;
+      presentColorfulPdf('scheme', bytes, filename, run, getOccupancySummary(run), mineList, standingList, occupiedLabels, unknownLabels);
+    }
+
+    function handlePdfButtonClick(kind) {
+      try {
+        if (kind === 'scheme') downloadFullSchemePdf();
+        else downloadSummaryPdf();
+      } catch (err) {
+        console.error('PDF generation error:', err);
+        const run = getActiveRun();
+        const bytes = assembleSinglePagePdf('BT /F2 12 Tf 40 780 Td (PDF Report) Tj ET');
+        presentColorfulPdf(
+          kind,
+          bytes,
+          `raport-${kind}.pdf`,
+          run,
+          getOccupancySummary(run),
+          getMySeatsMeta(run),
+          getActiveStandingSpotsMeta(run),
+          [],
+          []
+        );
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function renderAll() {
+      renderStaticTexts();
+      renderCrowdingTiles();
+      renderRunsTabs();
+      renderRunFormFields();
+      renderVehicleSelector();
+      renderBrushButtons();
+      renderStats();
+      renderVehicleCanvas();
+      renderWhereView();
+      updateHistoryBadge();
+      renderHistory();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadFromStorage();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
